@@ -130,6 +130,17 @@ export const getUserById = async (req: Request, res: Response) => {
     }
     assertTenantOwnership(user);
 
+    if (
+      String((req as any).role || '').toLowerCase() === 'user' &&
+      (req as any).userId &&
+      String((req as any).userId) !== String(id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Cannot access another user profile',
+      });
+    }
+
     return res.status(200).json({
       success: true,
       message: 'User retrieved successfully',
@@ -461,6 +472,17 @@ export const updateUser = async (req: Request, res: Response) => {
     }
     assertTenantOwnership(user);
 
+    if (
+      String((req as any).role || '').toLowerCase() === 'user' &&
+      (req as any).userId &&
+      String((req as any).userId) !== String(id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Cannot access another user profile',
+      });
+    }
+
     // Validate name if provided
     if (username !== undefined && username !== null) {
       const nameCheck = validateRequired(username, 'Full name', 2);
@@ -786,6 +808,17 @@ export const updateUserStatus = async (req: Request, res: Response) => {
     }
     assertTenantOwnership(user);
 
+    if (
+      String((req as any).role || '').toLowerCase() === 'user' &&
+      (req as any).userId &&
+      String((req as any).userId) !== String(id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Cannot access another user profile',
+      });
+    }
+
     await user.update({ status });
 
     // Fetch updated user with company details
@@ -826,6 +859,17 @@ export const deleteUser = async (req: Request, res: Response) => {
       });
     }
     assertTenantOwnership(user);
+
+    if (
+      String((req as any).role || '').toLowerCase() === 'user' &&
+      (req as any).userId &&
+      String((req as any).userId) !== String(id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Cannot access another user profile',
+      });
+    }
 
     // Check if user is already deleted
     if (user.isDeleted) {
@@ -1617,6 +1661,17 @@ export const permanentDeleteUser = async (req: Request, res: Response) => {
       });
     }
     assertTenantOwnership(user);
+
+    if (
+      String((req as any).role || '').toLowerCase() === 'user' &&
+      (req as any).userId &&
+      String((req as any).userId) !== String(id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Cannot access another user profile',
+      });
+    }
 
     const bookingCount = await Booking.count({ where: { userId: id } });
     if (bookingCount > 0) {

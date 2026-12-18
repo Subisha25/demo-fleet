@@ -219,6 +219,7 @@ const menu: MenuItem[] = [
 
 const Sidebar: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string[]>([]);
   const location = useLocation();
   const navigate = useNavigate();
@@ -259,6 +260,7 @@ const Sidebar: React.FC = () => {
   };
 
   React.useEffect(() => {
+    setMobileOpen(false);
     menu.forEach((item) => {
       if (item.children) {
         const hasActiveChild = item.children.some(
@@ -282,6 +284,12 @@ const Sidebar: React.FC = () => {
     ],
   };
 
+  React.useEffect(() => {
+    const toggleHandler = () => setMobileOpen((prev) => !prev);
+    window.addEventListener('cabz:toggle_sidebar', toggleHandler);
+    return () => window.removeEventListener('cabz:toggle_sidebar', toggleHandler);
+  }, []);
+
   const visibleMenu = isSuperAdmin
     ? [
         ...menu.filter((item) => item.label === 'Dashboard' || item.label === 'SaaS Tenants'),
@@ -291,12 +299,20 @@ const Sidebar: React.FC = () => {
     : menu.filter((item) => item.label !== 'SaaS Tenants');
 
   return (
-    <aside
-      className={`fixed left-0 top-0 h-screen flex flex-col shadow-2xl transition-all duration-300 ease-in-out
-        ${collapsed ? 'w-20' : 'w-72'}
-        z-40 bg-[#0B0B0F] text-gray-200 border-r border-[#1F1F2E]
-      `}
-    >
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/50 backdrop-blur-xs lg:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+      <aside
+        className={`fixed left-0 top-0 h-screen flex flex-col shadow-2xl transition-all duration-300 ease-in-out
+          ${collapsed ? 'w-20' : 'w-72'}
+          ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+          z-40 bg-[#0B0B0F] text-gray-200 border-r border-[#1F1F2E]
+        `}
+      >
       {/* Brand Header */}
       <div className="sticky top-0 z-10 bg-[#0B0B0F] border-b border-[#1F1F2E] px-4 py-3.5">
         <div className="flex items-center gap-3">
@@ -531,6 +547,7 @@ const Sidebar: React.FC = () => {
         </button>
       </div>
     </aside>
+    </>
   );
 };
 

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import axiosInstance from '../../../utils/axiosInstance';
 import { showToast } from '../../../components/AlertBox';
+import TrialExtensionRequestsPanel from '../../../components/TrialExtensionRequestsPanel';
 
 interface ExtensionRequest {
   requestId: string;
@@ -272,23 +273,23 @@ export const FreeTrialManagement: React.FC = () => {
   });
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-3 sm:p-5 max-w-7xl mx-auto space-y-4">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#17171D] via-[#241F3A] to-[#17171D] text-white p-6 rounded-2xl shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b-4 border-indigo-600">
+      <div className="bg-gradient-to-r from-[#17171D] via-[#241F3A] to-[#17171D] text-white p-4 sm:p-5 rounded-xl shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-3 border-b-4 border-indigo-600">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-500/50 uppercase tracking-wider">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-500/50 uppercase tracking-wider">
               Tenant Lifecycle &amp; Access Control
             </span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 uppercase tracking-wider">
               Authoritative Backend Guard
             </span>
           </div>
-          <h1 className="text-2xl font-black text-white mt-1.5 flex items-center gap-2">
-            <Clock size={24} className="text-indigo-400" />
+          <h1 className="text-lg sm:text-xl font-extrabold text-white mt-1 flex items-center gap-2">
+            <Clock size={20} className="text-indigo-400" />
             Free Trial Management Desk
           </h1>
-          <p className="text-xs text-gray-300 mt-1 max-w-2xl">
+          <p className="text-[11px] text-gray-300 mt-0.5 max-w-2xl">
             Monitor 7-day free trial health across all fleets, review extension requests, grant additional trial days, and audit operational access restorations.
           </p>
         </div>
@@ -296,61 +297,61 @@ export const FreeTrialManagement: React.FC = () => {
         <button
           onClick={loadData}
           disabled={loading}
-          className="flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition border border-white/20 shadow-sm shrink-0"
+          className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-white/20 shadow-xs shrink-0"
         >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           <span>Refresh Queue</span>
         </button>
       </div>
 
       {/* Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-          <span className="text-[11px] font-bold uppercase text-gray-500 tracking-wider">Total Fleets</span>
-          <p className="text-2xl font-black text-gray-900 mt-1">{metrics.totalFleets}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-gray-200 shadow-xs">
+          <span className="text-[10px] font-bold uppercase text-gray-500 tracking-wider block">Total Fleets</span>
+          <p className="text-xl font-black text-gray-900 mt-0.5">{metrics.totalFleets}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-emerald-200 shadow-sm bg-gradient-to-br from-white to-emerald-50/30">
-          <span className="text-[11px] font-bold uppercase text-emerald-700 tracking-wider flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Active Free Trials
+        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-emerald-200 shadow-xs bg-gradient-to-br from-white to-emerald-50/30">
+          <span className="text-[10px] font-bold uppercase text-emerald-700 tracking-wider flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Active Free Trials
           </span>
-          <p className="text-2xl font-black text-emerald-700 mt-1">{metrics.activeTrials}</p>
+          <p className="text-xl font-black text-emerald-700 mt-0.5">{metrics.activeTrials}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-rose-200 shadow-sm bg-gradient-to-br from-white to-rose-50/30">
-          <span className="text-[11px] font-bold uppercase text-rose-700 tracking-wider">Expired Trials</span>
-          <p className="text-2xl font-black text-rose-700 mt-1">{metrics.expiredTrials}</p>
+        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-rose-200 shadow-xs bg-gradient-to-br from-white to-rose-50/30">
+          <span className="text-[10px] font-bold uppercase text-rose-700 tracking-wider block">Expired Trials</span>
+          <p className="text-xl font-black text-rose-700 mt-0.5">{metrics.expiredTrials}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-amber-300 shadow-sm bg-gradient-to-br from-white to-amber-50/40">
-          <span className="text-[11px] font-bold uppercase text-amber-800 tracking-wider flex items-center gap-1.5">
-            <Clock size={12} className="text-amber-600" /> Pending Requests
+        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-amber-300 shadow-xs bg-gradient-to-br from-white to-amber-50/40">
+          <span className="text-[10px] font-bold uppercase text-amber-800 tracking-wider flex items-center gap-1">
+            <Clock size={11} className="text-amber-600" /> Pending Requests
           </span>
-          <p className="text-2xl font-black text-amber-700 mt-1">{metrics.pendingRequests}</p>
+          <p className="text-xl font-black text-amber-700 mt-0.5">{metrics.pendingRequests}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-purple-200 shadow-sm bg-gradient-to-br from-white to-purple-50/30">
-          <span className="text-[11px] font-bold uppercase text-purple-700 tracking-wider">Paid Subscriptions</span>
-          <p className="text-2xl font-black text-purple-700 mt-1">{metrics.paidSubscriptions}</p>
+        <div className="bg-white px-3.5 py-2.5 rounded-xl border border-purple-200 shadow-xs bg-gradient-to-br from-white to-purple-50/30">
+          <span className="text-[10px] font-bold uppercase text-purple-700 tracking-wider block">Paid Subscriptions</span>
+          <p className="text-xl font-black text-purple-700 mt-0.5">{metrics.paidSubscriptions}</p>
         </div>
       </div>
 
       {/* Tabs & Filters */}
-      <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
-          <div className="flex items-center gap-2">
+      <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-gray-200 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 border-b border-gray-100 pb-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setActiveTab('requests')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
                 activeTab === 'requests'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25'
                   : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
               }`}
             >
-              <FileText size={15} />
+              <FileText size={14} />
               <span>Trial Extension Requests</span>
               {metrics.pendingRequests > 0 && (
-                <span className="px-2 py-0.2 rounded-full bg-amber-400 text-amber-950 text-[10px] font-extrabold animate-pulse">
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-amber-950 text-[10px] font-extrabold animate-pulse">
                   {metrics.pendingRequests}
                 </span>
               )}
@@ -358,232 +359,91 @@ export const FreeTrialManagement: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('overview')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
                 activeTab === 'overview'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25'
                   : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
               }`}
             >
-              <Building size={15} />
+              <Building size={14} />
               <span>All Fleets Trial Overview</span>
-              <span className="px-2 py-0.2 rounded-full bg-gray-200 text-gray-800 text-[10px] font-extrabold">
+              <span className="px-1.5 py-0.2 rounded-full bg-gray-200 text-gray-800 text-[10px] font-extrabold">
                 {fleets.length}
               </span>
             </button>
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            {activeTab === 'requests' && (
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="text-xs p-2 rounded-xl border border-gray-300 bg-white font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                <option value="PENDING">Pending Review ({metrics.pendingRequests})</option>
-                <option value="APPROVED">Approved History</option>
-                <option value="REJECTED">Rejected History</option>
-                <option value="ALL">All Statuses</option>
-              </select>
-            )}
-
-            <div className="relative flex-1 sm:w-64">
-              <Search size={14} className="absolute left-3 top-3 text-gray-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search fleets, emails, codes..."
-                className="w-full text-xs pl-8 pr-3 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+          {activeTab === 'overview' && (
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-56">
+                <Search size={13} className="absolute left-2.5 top-2 text-gray-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search fleets, emails, codes..."
+                  className="w-full text-xs pl-8 pr-2.5 py-1.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* TAB 1: TRIAL EXTENSION REQUESTS */}
         {activeTab === 'requests' && (
-          <div className="overflow-x-auto">
-            {filteredRequests.length === 0 ? (
-              <div className="text-center py-12 text-gray-500">
-                <Clock size={36} className="mx-auto text-gray-300 mb-2" />
-                <p className="text-sm font-bold text-gray-700">No extension requests found</p>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {statusFilter === 'PENDING' ? 'All fleet trial extension requests have been processed.' : 'No records matching current filters.'}
-                </p>
-              </div>
-            ) : (
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-gray-200 text-[11px] uppercase font-bold text-gray-500 bg-gray-50/80">
-                    <th className="py-3 px-3">Request Date</th>
-                    <th className="py-3 px-3">Fleet Operator</th>
-                    <th className="py-3 px-3">Current Expiry</th>
-                    <th className="py-3 px-3">Requested</th>
-                    <th className="py-3 px-3 max-w-xs">Reason / Justification</th>
-                    <th className="py-3 px-3">Status</th>
-                    <th className="py-3 px-3">Review Notes</th>
-                    <th className="py-3 px-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filteredRequests.map((r) => (
-                    <tr key={r.requestId} className="hover:bg-indigo-50/30 transition">
-                      <td className="py-3 px-3 whitespace-nowrap text-gray-600 font-medium">
-                        {new Date(r.requestedAt).toLocaleDateString('en-IN', {
-                          day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-                        })}
-                      </td>
-
-                      <td className="py-3 px-3">
-                        <div className="font-extrabold text-gray-900">{r.tenant?.name || 'Fleet'}</div>
-                        <div className="text-[11px] text-gray-500 flex items-center gap-1.5 mt-0.5">
-                          <Mail size={11} className="text-gray-400" />
-                          <span>{r.tenant?.contactEmail || 'N/A'}</span>
-                        </div>
-                        {r.tenant?.contactPhone && (
-                          <div className="text-[10px] text-gray-400 flex items-center gap-1.5">
-                            <Phone size={10} className="text-gray-400" />
-                            <span>{r.tenant.contactPhone}</span>
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span className="font-semibold text-gray-700">
-                          {new Date(r.previousExpiry).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-indigo-100 text-indigo-800 border border-indigo-200">
-                          +{r.requestedDays} Days
-                        </span>
-                        {r.approvedDays && (
-                          <div className="text-[10px] text-emerald-700 font-bold mt-0.5">
-                            Approved: +{r.approvedDays}d
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3 px-3 max-w-xs text-gray-700">
-                        <p className="line-clamp-2 text-xs leading-relaxed italic" title={r.reason}>
-                          "{r.reason}"
-                        </p>
-                      </td>
-
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
-                            r.status === 'PENDING'
-                              ? 'bg-amber-100 text-amber-800 border-amber-300'
-                              : r.status === 'APPROVED'
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                              : 'bg-rose-100 text-rose-800 border-rose-300'
-                          }`}
-                        >
-                          {r.status}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-3 text-gray-500 max-w-xs">
-                        {r.adminNotes ? (
-                          <span className="text-[11px] italic text-gray-600 line-clamp-2" title={r.adminNotes}>
-                            {r.adminNotes}
-                          </span>
-                        ) : (
-                          <span className="text-gray-300">—</span>
-                        )}
-                        {r.reviewedBy && (
-                          <div className="text-[10px] text-gray-400 mt-0.5">
-                            By: {r.reviewedBy}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
-                        {r.status === 'PENDING' ? (
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => setApproveModal({
-                                open: true,
-                                request: r,
-                                approvedDays: r.requestedDays,
-                                adminNotes: '',
-                                submitting: false,
-                              })}
-                              className="px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-sm"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => setRejectModal({
-                                open: true,
-                                request: r,
-                                reason: '',
-                                submitting: false,
-                              })}
-                              className="px-2.5 py-1 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 border border-rose-300 hover:bg-rose-100 transition"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] font-semibold text-gray-400">Processed</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+          <TrialExtensionRequestsPanel
+            defaultStatusFilter="PENDING"
+            onActionComplete={loadData}
+            hideContainerCard
+          />
         )}
 
         {/* TAB 2: ALL FLEETS FREE TRIAL OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="overflow-x-auto">
             {filteredFleets.length === 0 ? (
-              <div className="text-center py-12 text-gray-500">
-                <Building size={36} className="mx-auto text-gray-300 mb-2" />
-                <p className="text-sm font-bold text-gray-700">No fleets found</p>
+              <div className="text-center py-8 text-gray-500">
+                <Building size={30} className="mx-auto text-gray-300 mb-2" />
+                <p className="text-xs font-bold text-gray-700">No fleets found</p>
               </div>
             ) : (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-gray-200 text-[11px] uppercase font-bold text-gray-500 bg-gray-50/80">
-                    <th className="py-3 px-3">Fleet Name &amp; Code</th>
-                    <th className="py-3 px-3">Contact</th>
-                    <th className="py-3 px-3">Registered On</th>
-                    <th className="py-3 px-3">Trial Status</th>
-                    <th className="py-3 px-3">Trial Expiry</th>
-                    <th className="py-3 px-3">Remaining</th>
-                    <th className="py-3 px-3">Total Duration</th>
-                    <th className="py-3 px-3 text-right">Actions</th>
+                  <tr className="border-b border-gray-200 text-[10px] uppercase font-bold text-gray-500 bg-gray-50/80">
+                    <th className="py-2 px-2.5">Fleet Name &amp; Code</th>
+                    <th className="py-2 px-2.5">Contact</th>
+                    <th className="py-2 px-2.5">Registered</th>
+                    <th className="py-2 px-2.5">Trial Status</th>
+                    <th className="py-2 px-2.5">Trial Expiry</th>
+                    <th className="py-2 px-2.5">Remaining</th>
+                    <th className="py-2 px-2.5">Duration</th>
+                    <th className="py-2 px-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {filteredFleets.map((f) => (
                     <tr key={f.tenantId} className="hover:bg-indigo-50/30 transition">
-                      <td className="py-3 px-3">
-                        <div className="font-extrabold text-gray-900">{f.fleetName}</div>
-                        <div className="text-[11px] font-mono text-gray-500 mt-0.5">
+                      <td className="py-2 px-2.5">
+                        <div className="font-bold text-gray-900">{f.fleetName}</div>
+                        <div className="text-[10px] font-mono text-gray-500 mt-0.5">
                           Code: {f.code} {f.slug ? `• /${f.slug}` : ''}
                         </div>
                       </td>
 
-                      <td className="py-3 px-3">
-                        <div className="text-gray-800 font-medium">{f.contactEmail}</div>
-                        {f.contactPhone && <div className="text-[11px] text-gray-400">{f.contactPhone}</div>}
+                      <td className="py-2 px-2.5 max-w-[180px]">
+                        <div className="text-gray-800 font-medium truncate" title={f.contactEmail}>{f.contactEmail}</div>
+                        {f.contactPhone && <div className="text-[10px] text-gray-400">{f.contactPhone}</div>}
                       </td>
 
-                      <td className="py-3 px-3 whitespace-nowrap text-gray-600 font-medium">
+                      <td className="py-2 px-2.5 whitespace-nowrap text-gray-600 font-medium">
                         {new Date(f.registeredAt).toLocaleDateString('en-IN', {
                           day: '2-digit', month: 'short', year: 'numeric',
                         })}
                       </td>
 
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="py-2 px-2.5 whitespace-nowrap">
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
                             f.displayStatus === 'TRIAL_ACTIVE'
                               ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                               : f.displayStatus === 'TRIAL_EXPIRED'
@@ -599,20 +459,20 @@ export const FreeTrialManagement: React.FC = () => {
                         </span>
                         {f.hasPendingRequest && (
                           <div className="mt-1">
-                            <span className="px-2 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">
+                            <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold">
                               Request Pending (+{f.pendingRequest?.requestedDays}d)
                             </span>
                           </div>
                         )}
                       </td>
 
-                      <td className="py-3 px-3 whitespace-nowrap text-gray-700 font-semibold">
+                      <td className="py-2 px-2.5 whitespace-nowrap text-gray-700 font-semibold">
                         {f.trialEndsAt ? new Date(f.trialEndsAt).toLocaleDateString('en-IN', {
                           day: '2-digit', month: 'short', year: 'numeric',
                         }) : '—'}
                       </td>
 
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="py-2 px-2.5 whitespace-nowrap">
                         {f.isTrialValid ? (
                           <span className="font-extrabold text-emerald-700">
                             {f.remainingDays} {f.remainingDays === 1 ? 'day' : 'days'} left
@@ -622,7 +482,7 @@ export const FreeTrialManagement: React.FC = () => {
                         )}
                       </td>
 
-                      <td className="py-3 px-3 whitespace-nowrap text-gray-600">
+                      <td className="py-2 px-2.5 whitespace-nowrap text-gray-600">
                         <span className="font-bold text-gray-900">{f.trialDurationDays} Days</span>
                         {f.extendedTrialDays > 0 && (
                           <span className="text-[10px] text-indigo-600 font-semibold ml-1">
@@ -631,7 +491,7 @@ export const FreeTrialManagement: React.FC = () => {
                         )}
                       </td>
 
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <td className="py-2 px-2.5 text-right whitespace-nowrap">
                         <button
                           onClick={() => setManualModal({
                             open: true,
@@ -640,7 +500,7 @@ export const FreeTrialManagement: React.FC = () => {
                             reason: '',
                             submitting: false,
                           })}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition shadow-sm"
+                          className="px-2.5 py-1 rounded-md text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition shadow-xs"
                         >
                           Extend Manually &rarr;
                         </button>

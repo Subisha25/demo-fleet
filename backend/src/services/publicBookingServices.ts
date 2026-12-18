@@ -16,6 +16,7 @@ import { NotificationLog } from '../models/notificationLog';
 import { sendNotification } from './notificationService';
 import { checkBookingQuota } from './quotaService';
 import { isSmsMockMode } from '../utils/mockModes';
+import { evaluateTenantSubscriptionLock } from '../middleware/subscriptionGuard';
 import {
   send2FactorOTP,
   dispatchAuditedSms,
@@ -322,6 +323,22 @@ export async function isTokenVerified(token: string, phone: string): Promise<boo
   return session.valid;
 }
 
+const PUBLIC_PACKAGE_TYPES = ['PUBLIC_BOOKING', 'Public Booking', 'Public Per-KM Package'];
+
+/**
+ * Authoritative public-booking eligibility check:
+ * - Excludes internal platform ROOT_TENANT_ID ("CABZ Primary")
+ * - Excludes deleted, suspended, or expired-trial tenants via subscriptionGuard
+ */
+async function isTenantPublicBookingEligible(tenant: any): Promise<boolean> {
+  if (!tenant || tenant.isDeleted) return false;
+  if (tenant.tenantId === ROOT_TENANT_ID) return false;
+  if (!['ACTIVE', 'TRIALING'].includes(String(tenant.status || ''))) return false;
+
+  const lock = await evaluateTenantSubscriptionLock(tenant.tenantId);
+  return !lock.isLocked;
+}
+
 /**
  * Step 2 & 3: Get Eligible Public Packages Filtered by Seat Capacity
  * Handles both Common FleetFlow portal and Fleet-Specific branded portal
@@ -338,35 +355,44 @@ export const getPublicPackages = async (req: Request, res: Response) => {
       });
     }
 
-    // Tenant resolution: If slug provided, filter strictly to that fleet
-    let tenantFilter: any = { status: { [Op.in]: ['ACTIVE', 'TRIALING'] } };
+    // Tenant resolution: Never include internal ROOT_TENANT_ID or locked/expired-trial tenants
+    const tenantFilter: any = {
+      tenantId: { [Op.ne]: ROOT_TENANT_ID },
+      isDeleted: false,
+      status: { [Op.in]: ['ACTIVE', 'TRIALING'] },
+    };
     let specificTenant: any = null;
 
     if (slug) {
       const cleanSlug = String(slug).toLowerCase().trim();
       specificTenant = await Tenant.findOne({
         where: {
+          tenantId: { [Op.ne]: ROOT_TENANT_ID },
+          isDeleted: false,
+          status: { [Op.in]: ['ACTIVE', 'TRIALING'] },
           [Op.or]: [
             { slug: cleanSlug },
             { code: cleanSlug.toUpperCase() },
             { subdomain: cleanSlug },
           ],
-          status: { [Op.in]: ['ACTIVE', 'TRIALING'] },
         },
       });
 
-      if (!specificTenant) {
+      if (!specificTenant || !(await isTenantPublicBookingEligible(specificTenant))) {
         return res.status(404).json({
           success: false,
-          message: `Fleet operator with identifier '${slug}' not found or inactive.`,
+          message: `Fleet operator with identifier '${slug}' not found, inactive, or trial expired.`,
         });
       }
-
-      tenantFilter = { tenantId: specificTenant.tenantId, status: { [Op.in]: ['ACTIVE', 'TRIALING'] } };
     }
 
-    // Find active tenants
-    const activeTenants = specificTenant ? [specificTenant] : await Tenant.findAll({ where: tenantFilter });
+    const candidateTenants = specificTenant
+      ? [specificTenant]
+      : await Tenant.findAll({ where: tenantFilter });
+    const eligibilityFlags = await Promise.all(
+      candidateTenants.map((t) => isTenantPublicBookingEligible(t))
+    );
+    const activeTenants = candidateTenants.filter((_, idx) => eligibilityFlags[idx]);
     const tenantIds = activeTenants.map((t) => t.tenantId);
 
     if (tenantIds.length === 0) {
@@ -400,11 +426,50 @@ export const getPublicPackages = async (req: Request, res: Response) => {
       });
     }
 
-    // Find vehicle types with seat capacity >= requestedSeats
-    const vehicleTypes = await VehicleType.findAll({
+    // Get active & deleted vehicle models under eligible fleets so unavailable models are excluded
+    const allFleetVehicles = await Vehicle.findAll({
       where: {
         tenantId: { [Op.in]: tenantIds },
+      },
+    });
+    const inactiveVehicleIds = new Set<string>(
+      allFleetVehicles
+        .filter(
+          (vm: any) =>
+            vm.isDeleted ||
+            vm.availableStatus === false ||
+            vm.availableStatus === 'false' ||
+            vm.availableStatus === 0 ||
+            vm.availableStatus === '0'
+        )
+        .map((vm: any) => String(vm.vehicleId))
+    );
+    const vehicleModels = allFleetVehicles.filter((vm: any) => !inactiveVehicleIds.has(String(vm.vehicleId)));
+    const modelMap = new Map<string, any>();
+    vehicleModels.forEach((vm) => modelMap.set(vm.vehicleId, vm));
+    const referencedVtIds = [...new Set(vehicleModels.map((vm: any) => vm.vehicleTypeId).filter(Boolean))];
+
+    // Also inspect VehicleMaster records so deleted fleet vehicle masters are excluded
+    const vehicleMasters = await VehicleMaster.findAll({
+      where: { tenantId: { [Op.in]: tenantIds } },
+      attributes: ['vehicleMasterId', 'vehicleId', 'vehicleTypeId', 'isDeleted'],
+    });
+    const activeMasterIds = new Set<string>(
+      vehicleMasters.filter((m: any) => !m.isDeleted).map((m: any) => String(m.vehicleMasterId))
+    );
+    const deletedMasterIds = new Set<string>(
+      vehicleMasters.filter((m: any) => m.isDeleted).map((m: any) => String(m.vehicleMasterId))
+    );
+
+    // Find active vehicle types with seat capacity >= requestedSeats (owned by fleet or referenced by active vehicles)
+    const vehicleTypes = await VehicleType.findAll({
+      where: {
+        isDeleted: false,
         seatCapacity: { [Op.gte]: requestedSeats },
+        [Op.or]: [
+          { tenantId: { [Op.in]: tenantIds } },
+          ...(referencedVtIds.length > 0 ? [{ vehicleTypeId: { [Op.in]: referencedVtIds } }] : []),
+        ],
       },
     });
 
@@ -412,15 +477,6 @@ export const getPublicPackages = async (req: Request, res: Response) => {
     vehicleTypes.forEach((vt) => {
       vehicleTypeMap.set(vt.vehicleTypeId, vt);
     });
-
-    // Also get vehicle models
-    const vehicleModels = await Vehicle.findAll({
-      where: {
-        tenantId: { [Op.in]: tenantIds },
-      },
-    });
-    const modelMap = new Map<string, any>();
-    vehicleModels.forEach((vm) => modelMap.set(vm.vehicleId, vm));
 
     // Fetch Public Booking Packages across active fleets and companies
     const packageRecords = await PackageData.findAll({
@@ -459,6 +515,14 @@ export const getPublicPackages = async (req: Request, res: Response) => {
 
         for (const vRow of vehicleEntries) {
           if (vRow.isActive === false) continue;
+          if (vRow.vehicleId && inactiveVehicleIds.has(String(vRow.vehicleId))) continue;
+          if (
+            vRow.vehicleMasterId &&
+            (deletedMasterIds.has(String(vRow.vehicleMasterId)) ||
+              (activeMasterIds.size > 0 && !activeMasterIds.has(String(vRow.vehicleMasterId))))
+          ) {
+            continue;
+          }
 
           const amountPerKm = Number(vRow.perKm ?? vRow.amountPerKm ?? 0);
           if (amountPerKm <= 0) continue;
@@ -468,12 +532,16 @@ export const getPublicPackages = async (req: Request, res: Response) => {
           const vmName = String(vRow.vehicleModelName || vRow.vehicleName || vtName).trim();
           const normVmName = vmName.toLowerCase();
 
-          // Match VehicleType in this fleet by ID or name
+          // Match active VehicleType in this fleet by ID or name
           let matchedVehicleType = vRow.vehicleTypeId ? vehicleTypeMap.get(vRow.vehicleTypeId) : null;
           if (!matchedVehicleType && normVtName) {
             matchedVehicleType = vehicleTypes.find(
               (vt) => vt.tenantId === company.tenantId && vt.vehicleType.trim().toLowerCase() === normVtName
             );
+          }
+          if (vRow.vehicleTypeId && !matchedVehicleType && normVtName) {
+            // Skip if explicit vehicleTypeId was soft-deleted
+            continue;
           }
 
           const effectiveCapacity = Number(vRow.seatCapacity || matchedVehicleType?.seatCapacity || 4);
@@ -520,8 +588,8 @@ export const getPublicPackages = async (req: Request, res: Response) => {
             estimatedDistance: estDistance > 0 ? estDistance : null,
             estimatedFare: estFare,
             currency: 'INR',
-            fleetName: tenant.name,
-            fleetSlug: tenant.slug,
+            fleetName: tenant.displayName || tenant.name,
+            fleetSlug: tenant.slug || tenant.subdomain,
             fleetLogo: tenant.logoUrl || '/images/fleetflow_logo.svg',
             companyId: company.companyId,
             companyName: company.companyName,
@@ -545,20 +613,24 @@ export const getPublicPackages = async (req: Request, res: Response) => {
 
         const packageName = String(pkgDetails.packageName || pkgDetails.name || 'Public Per-KM Ride').trim();
 
-        let matchedVehicleType: any = null;
-        if (pkgDetails.vehicleTypeId && vehicleTypeMap.has(pkgDetails.vehicleTypeId)) {
-          matchedVehicleType = vehicleTypeMap.get(pkgDetails.vehicleTypeId);
-        } else {
-          matchedVehicleType = vehicleTypes.find((vt) => vt.tenantId === company.tenantId);
-        }
-
-        const effectiveCapacity = Number(pkgDetails.seatCapacity || matchedVehicleType?.seatCapacity || requestedSeats);
-        if (effectiveCapacity < requestedSeats) continue;
-
         let matchedModel: any = null;
         if (pkgDetails.vehicleId && modelMap.has(pkgDetails.vehicleId)) {
           matchedModel = modelMap.get(pkgDetails.vehicleId);
+        } else {
+          matchedModel = vehicleModels.find((vm: any) => vm.tenantId === company.tenantId) || null;
         }
+
+        let matchedVehicleType: any = null;
+        if (pkgDetails.vehicleTypeId && vehicleTypeMap.has(pkgDetails.vehicleTypeId)) {
+          matchedVehicleType = vehicleTypeMap.get(pkgDetails.vehicleTypeId);
+        } else if (matchedModel?.vehicleTypeId && vehicleTypeMap.has(matchedModel.vehicleTypeId)) {
+          matchedVehicleType = vehicleTypeMap.get(matchedModel.vehicleTypeId);
+        } else {
+          matchedVehicleType = vehicleTypes.find((vt) => vt.tenantId === company.tenantId) || null;
+        }
+
+        const effectiveCapacity = Number(pkgDetails.seatCapacity || matchedVehicleType?.seatCapacity || 4);
+        if (effectiveCapacity < requestedSeats) continue;
 
         const estFare = estDistance > 0 ? Math.round(estDistance * amountPerKm * 100) / 100 : null;
 
@@ -570,8 +642,8 @@ export const getPublicPackages = async (req: Request, res: Response) => {
           estimatedDistance: estDistance > 0 ? estDistance : null,
           estimatedFare: estFare,
           currency: 'INR',
-          fleetName: tenant.name,
-          fleetSlug: tenant.slug,
+          fleetName: tenant.displayName || tenant.name,
+          fleetSlug: tenant.slug || tenant.subdomain,
           fleetLogo: tenant.logoUrl || '/images/fleetflow_logo.svg',
           companyId: company.companyId,
           companyName: company.companyName,
@@ -629,33 +701,64 @@ export const getPublicPackages = async (req: Request, res: Response) => {
 };
 
 /**
- * Public Discovery: Active Fleets
+ * Public Discovery: Eligible Active Fleets (with active company, valid entitlement, and bookable packages)
  */
 export const getPublicFleets = async (req: Request, res: Response) => {
   try {
-    const activeTenants = await Tenant.findAll({
+    const candidateTenants = await Tenant.findAll({
       where: {
+        tenantId: { [Op.ne]: ROOT_TENANT_ID },
         status: { [Op.in]: ['ACTIVE', 'TRIALING'] },
         isDeleted: false,
       },
-      attributes: ['tenantId', 'name', 'displayName', 'slug', 'subdomain', 'logoUrl', 'city', 'state', 'brandingTokens'],
+      attributes: ['tenantId', 'name', 'displayName', 'slug', 'subdomain', 'status', 'isDeleted', 'logoUrl', 'city', 'state', 'brandingTokens'],
       order: [['name', 'ASC']],
     });
 
-    const fleets = activeTenants.map((t) => {
-      const tokens = (t.brandingTokens as any) || {};
-      return {
-        tenantId: t.tenantId,
-        name: t.name,
-        displayName: t.displayName || t.name,
-        slug: t.slug || t.subdomain,
-        logoUrl: t.logoUrl || tokens.logoUrl || null,
-        city: t.city || tokens.city || '',
-        state: t.state || tokens.state || '',
-        shortDescription: tokens.portalTitle || `${t.displayName || t.name} Commercial Fleet`,
-        primaryColor: tokens.primaryColor || '#0f1c3f',
-      };
-    });
+    const eligibilityFlags = await Promise.all(
+      candidateTenants.map((t) => isTenantPublicBookingEligible(t))
+    );
+    const eligibleTenants = candidateTenants.filter((_, idx) => eligibilityFlags[idx]);
+    const eligibleTenantIds = eligibleTenants.map((t) => t.tenantId);
+
+    if (eligibleTenantIds.length === 0) {
+      return res.status(200).json({ success: true, count: 0, fleets: [] });
+    }
+
+    const [activeCompanies, activePackages] = await Promise.all([
+      Company.findAll({
+        where: { tenantId: { [Op.in]: eligibleTenantIds }, isDeleted: false },
+        attributes: ['tenantId'],
+      }),
+      PackageData.findAll({
+        where: {
+          tenantId: { [Op.in]: eligibleTenantIds },
+          packageType: { [Op.in]: PUBLIC_PACKAGE_TYPES },
+          isDeleted: false,
+        },
+        attributes: ['tenantId'],
+      }),
+    ]);
+
+    const tenantsWithCompanies = new Set(activeCompanies.map((c: any) => c.tenantId));
+    const tenantsWithPackages = new Set(activePackages.map((p: any) => p.tenantId));
+
+    const fleets = eligibleTenants
+      .filter((t) => tenantsWithCompanies.has(t.tenantId) && tenantsWithPackages.has(t.tenantId))
+      .map((t) => {
+        const tokens = (t.brandingTokens as any) || {};
+        return {
+          tenantId: t.tenantId,
+          name: t.name,
+          displayName: t.displayName || t.name,
+          slug: t.slug || t.subdomain,
+          logoUrl: t.logoUrl || tokens.logoUrl || null,
+          city: t.city || tokens.city || '',
+          state: t.state || tokens.state || '',
+          shortDescription: tokens.portalTitle || `${t.displayName || t.name} Commercial Fleet`,
+          primaryColor: tokens.primaryColor || '#0f1c3f',
+        };
+      });
 
     return res.status(200).json({
       success: true,
@@ -681,19 +784,19 @@ export const getPublicFleetCompanies = async (req: Request, res: Response) => {
     const cleanSlug = fleetSlug.trim().toLowerCase();
     const tenant = await Tenant.findOne({
       where: {
+        tenantId: { [Op.ne]: ROOT_TENANT_ID },
         isDeleted: false,
         status: { [Op.in]: ['ACTIVE', 'TRIALING'] },
         [Op.or]: [
           { slug: cleanSlug },
           { subdomain: cleanSlug },
           { code: cleanSlug.toUpperCase() },
-          ...(cleanSlug === 'fleetflow' || cleanSlug === 'primary' ? [{ tenantId: ROOT_TENANT_ID }] : []),
         ],
       },
     });
 
-    if (!tenant) {
-      return res.status(404).json({ success: false, message: 'Fleet not found or inactive.' });
+    if (!tenant || !(await isTenantPublicBookingEligible(tenant))) {
+      return res.status(404).json({ success: false, message: 'Fleet not found, inactive, or trial expired.' });
     }
 
     const companies = await Company.findAll({
@@ -733,29 +836,43 @@ export const getPublicFleetVehicles = async (req: Request, res: Response) => {
     const cleanSlug = String(fleetSlug || '').trim().toLowerCase();
     const tenant = await Tenant.findOne({
       where: {
+        tenantId: { [Op.ne]: ROOT_TENANT_ID },
         isDeleted: false,
         status: { [Op.in]: ['ACTIVE', 'TRIALING'] },
         [Op.or]: [
           { slug: cleanSlug },
           { subdomain: cleanSlug },
           { code: cleanSlug.toUpperCase() },
-          ...(cleanSlug === 'fleetflow' || cleanSlug === 'primary' ? [{ tenantId: ROOT_TENANT_ID }] : []),
         ],
       },
     });
 
-    if (!tenant) {
-      return res.status(404).json({ success: false, message: 'Fleet not found or inactive.' });
+    if (!tenant || !(await isTenantPublicBookingEligible(tenant))) {
+      return res.status(404).json({ success: false, message: 'Fleet not found, inactive, or trial expired.' });
     }
 
-    // Vehicle types under this fleet
-    const vehicleTypes = await VehicleType.findAll({
+    // Vehicle types under this fleet (or referenced by active fleet vehicles)
+    let vehicleTypes = await VehicleType.findAll({
       where: {
         tenantId: tenant.tenantId,
         isDeleted: false,
       },
       order: [['seatCapacity', 'ASC']],
     });
+
+    if (vehicleTypes.length === 0) {
+      const fleetVehicles = await Vehicle.findAll({
+        where: { tenantId: tenant.tenantId, isDeleted: false },
+        attributes: ['vehicleTypeId'],
+      });
+      const vtIds = [...new Set(fleetVehicles.map((v: any) => v.vehicleTypeId).filter(Boolean))];
+      if (vtIds.length > 0) {
+        vehicleTypes = await VehicleType.findAll({
+          where: { vehicleTypeId: { [Op.in]: vtIds }, isDeleted: false },
+          order: [['seatCapacity', 'ASC']],
+        });
+      }
+    }
 
     // Existing packages for this fleet/company if any
     const packageFilter: any = {
@@ -820,6 +937,21 @@ export const getPublicFleetVehicles = async (req: Request, res: Response) => {
   }
 };
 
+const parseOptionalCoordinate = (
+  val: unknown,
+  min: number,
+  max: number
+): string | null => {
+  if (val === undefined || val === null || typeof val === 'boolean') return null;
+  const trimmed = String(val).trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < min || num > max) {
+    return null;
+  }
+  return String(Math.round(num * 1_000_000) / 1_000_000);
+};
+
 /**
  * Step 4: Create Public Booking with Independent Server Validation
  */
@@ -832,6 +964,14 @@ export const createPublicBooking = async (req: Request, res: Response) => {
       verificationToken,
       pickupPoint,
       dropPoint,
+      pickupLatitude,
+      pickupLongitude,
+      dropLatitude,
+      dropLongitude,
+      pickup_latitude,
+      pickup_longitude,
+      drop_latitude,
+      drop_longitude,
       packageDataId,
       pickupDate,
       pickupTime,
@@ -849,9 +989,13 @@ export const createPublicBooking = async (req: Request, res: Response) => {
       });
     }
 
-    // Email is optional in public booking. If provided, validate RFC format and non-dummy domain.
+    // Email is optional in public booking. If omitted in repeat authenticated booking, fall back to verified customer JWT email.
     let cleanEmail: string | null = null;
-    const rawEmail = String(customerEmail || '').trim();
+    const rawEmailSource =
+      customerEmail !== undefined
+        ? customerEmail
+        : ((req as any).isCustomer && (req as any).customerEmail ? (req as any).customerEmail : '');
+    const rawEmail = String(rawEmailSource || '').trim();
     if (rawEmail.length > 0) {
       const emailValidation = validateEmailRecipient(rawEmail);
       if (!emailValidation.valid) {
@@ -864,8 +1008,15 @@ export const createPublicBooking = async (req: Request, res: Response) => {
       cleanEmail = emailValidation.normalizedEmail;
     }
 
-    // 2. Authoritative Phone Number from verified OTP session
-    const session = await getVerifiedSession(verificationToken);
+    // 2. Authoritative Phone Number from verified OTP session or verified Customer JWT
+    const isAuthenticatedCustomer = Boolean((req as any).isCustomer && (req as any).customerPhone);
+    let session = await getVerifiedSession(verificationToken);
+    if (!session.valid && isAuthenticatedCustomer) {
+      session = {
+        valid: true,
+        phone: String((req as any).customerPhone).replace(/\D/g, '').slice(-10),
+      };
+    }
     if (!session.valid) {
       return res.status(401).json({
         success: false,
@@ -1001,10 +1152,28 @@ export const createPublicBooking = async (req: Request, res: Response) => {
         });
       }
     }
-    if (!tenant || (tenant.status !== 'ACTIVE' && tenant.status !== 'TRIALING')) {
+    if (!(await isTenantPublicBookingEligible(tenant))) {
       return res.status(403).json({
         success: false,
-        message: 'The fleet operator is currently inactive.',
+        message: 'The fleet operator is currently inactive or its subscription/trial has expired.',
+      });
+    }
+
+    // Authoritative cross-check: reject client-supplied companyId or fleetSlug mismatch
+    if (req.body.companyId && String(req.body.companyId).trim() !== String(company.companyId)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Selected vehicle package does not belong to the requested company.',
+      });
+    }
+    if (
+      req.body.fleetSlug &&
+      String(req.body.fleetSlug).trim().toLowerCase() !==
+        String(tenant.slug || tenant.subdomain || '').trim().toLowerCase()
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Selected vehicle package does not belong to the requested fleet.',
       });
     }
 
@@ -1207,12 +1376,21 @@ export const createPublicBooking = async (req: Request, res: Response) => {
       timestamp: new Date().toISOString(),
     };
 
+    const cleanPickupLat = parseOptionalCoordinate(pickupLatitude ?? pickup_latitude, -90, 90);
+    const cleanPickupLng = parseOptionalCoordinate(pickupLongitude ?? pickup_longitude, -180, 180);
+    const cleanDropLat = parseOptionalCoordinate(dropLatitude ?? drop_latitude, -90, 90);
+    const cleanDropLng = parseOptionalCoordinate(dropLongitude ?? drop_longitude, -180, 180);
+
     // 10. Atomic Booking Creation under exact tenant and company
     const newBooking = await Booking.create({
       bookingDate: effectiveBookingDate,
       bookingTime: effectiveBookingTime,
       pickupPoint: cleanPickup,
       dropPoint: cleanDrop,
+      pickupLatitude: cleanPickupLat,
+      pickupLongitude: cleanPickupLng,
+      dropLatitude: cleanDropLat,
+      dropLongitude: cleanDropLng,
       travellersCount: numTravellers,
       remarks: 'Public Customer Booking via FleetFlow Portal',
       notes: JSON.stringify({
@@ -1307,6 +1485,10 @@ export const createPublicBooking = async (req: Request, res: Response) => {
       estimatedFare: estimatedFare,
       pickupPoint: cleanPickup,
       dropPoint: cleanDrop,
+      pickupLatitude: cleanPickupLat ? Number(cleanPickupLat) : null,
+      pickupLongitude: cleanPickupLng ? Number(cleanPickupLng) : null,
+      dropLatitude: cleanDropLat ? Number(cleanDropLat) : null,
+      dropLongitude: cleanDropLng ? Number(cleanDropLng) : null,
       customerName: cleanName,
       customerEmail: cleanEmail,
       phone: cleanPhone,

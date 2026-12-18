@@ -32,6 +32,7 @@ import { generatePlanSummaryPDF } from './planSummaryPdfService';
 import { sendNotification } from './notificationService';
 import { generateUniqueFleetSlug, getFleetLoginUrl } from './slugService';
 import { Security } from '../utils/Security';
+import { checkFleetEmailConflict, handleDatabaseError, validateEmailRecipient } from '../utils/validationUtils';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import sequelize from '../config/dbConfig';
@@ -118,13 +119,15 @@ export const getAllTenants = async (req: Request, res: Response) => {
           }
         } else if (sub.status === 'ACTIVE') {
           trialStatus = 'ACTIVE_PAID';
+        } else if (!lastPaidInvoice && sub.status !== 'CANCELED' && (Boolean(sub.trialStartDate) || Boolean(sub.trialEndsAt) || !sub.planTier)) {
+          trialStatus = trialEndsAt && new Date(trialEndsAt).getTime() >= now.getTime() ? 'TRIAL_ACTIVE' : 'TRIAL_EXPIRED';
         } else {
           trialStatus = sub.status || 'TRIAL_ACTIVE';
         }
 
         const isPaid = !!lastPaidInvoice && sub.status === 'ACTIVE';
         const actualPlanDisplay = isPaid ? `${sub.planTier || 'BASIC'} (${sub.billingCycle || 'MONTHLY'})` : (isAwaitingActivation ? 'None (Awaiting Activation)' : 'None (Free Trial)');
-        const paymentStatusDisplay = isPaid ? 'PAID' : (sub.status === 'TRIALING' ? (isAwaitingActivation ? 'PENDING_ACTIVATION' : (remainingTrialDays > 0 ? 'TRIAL' : 'EXPIRED')) : 'PENDING');
+        const paymentStatusDisplay = isPaid ? 'PAID' : (trialStatus === 'PENDING_ACTIVATION' ? 'PENDING_ACTIVATION' : (trialStatus === 'TRIAL_ACTIVE' ? 'TRIAL' : (trialStatus === 'TRIAL_EXPIRED' ? 'EXPIRED' : 'PENDING')));
 
         return {
           ...plain,
@@ -338,6 +341,28 @@ export const createTenant = async (req: Request, res: Response) => {
       }
     }
 
+    const normalizedContactEmail = contactEmail ? String(contactEmail).trim().toLowerCase() : '';
+    if (normalizedContactEmail) {
+      const emailCheck = validateEmailRecipient(normalizedContactEmail);
+      if (!emailCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: emailCheck.error,
+          field: 'contactEmail',
+          errors: { contactEmail: emailCheck.error },
+        });
+      }
+      const emailConflict = await checkFleetEmailConflict(emailCheck.normalizedEmail);
+      if (emailConflict.conflict) {
+        return res.status(409).json({
+          success: false,
+          message: emailConflict.message || 'This email address is already registered.',
+          field: 'contactEmail',
+          errors: { contactEmail: emailConflict.message || 'This email address is already registered.' },
+        });
+      }
+    }
+
     // Format validations for legal identity when provided
     const cleanGstin = gstin ? String(gstin).trim().toUpperCase() : null;
     if (cleanGstin && !GSTIN_REGEX.test(cleanGstin)) {
@@ -406,7 +431,7 @@ export const createTenant = async (req: Request, res: Response) => {
     let rawToken: string | undefined;
     let activationUrl: string | undefined;
     const adminDisplayName = ownerName || displayName || name;
-    const applicantEmail = contactEmail ? contactEmail.trim().toLowerCase() : '';
+    const applicantEmail = normalizedContactEmail || (contactEmail ? contactEmail.trim().toLowerCase() : '');
 
     await sequelize.transaction(async (t) => {
       newTenant = await Tenant.create({
@@ -432,7 +457,7 @@ export const createTenant = async (req: Request, res: Response) => {
         customDomain: customDomain ? customDomain.toLowerCase().trim() : undefined,
         planTier: normalizedTier,
         status: 'ACTIVE',
-        contactEmail,
+        contactEmail: applicantEmail || contactEmail,
         contactPhone,
         brandingTokens: mergedBrandingTokens,
       }, { transaction: t });
@@ -555,8 +580,7 @@ export const createTenant = async (req: Request, res: Response) => {
       },
     });
   } catch (error) {
-    console.error('Error provisioning tenant:', error);
-    return res.status(500).json({ success: false, message: 'Internal Server Error' });
+    return handleDatabaseError(error, res, 'Error provisioning tenant.');
   }
 };
 

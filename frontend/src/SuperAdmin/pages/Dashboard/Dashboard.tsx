@@ -36,6 +36,7 @@ import { CircularProgressbarWithChildren, buildStyles } from 'react-circular-pro
 import 'react-circular-progressbar/dist/styles.css';
 import axiosInstance from '../../../utils/axiosInstance';
 import { useTenant } from '../../../context/TenantContext';
+import TrialExtensionRequestsPanel from '../../../components/TrialExtensionRequestsPanel';
 
 interface MonthlyBooking {
   year: number;
@@ -871,6 +872,11 @@ const Dashboard: React.FC = () => {
               })()}
             </div>
           </div>
+        )}
+
+        {/* SuperAdmin Free Trial Extension Requests Section */}
+        {isSuperAdmin && !isDemo && (
+          <TrialExtensionRequestsPanel defaultStatusFilter="ALL" />
         )}
 
         {/* 4 Primary KPI Cards */}

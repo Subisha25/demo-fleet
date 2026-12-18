@@ -47,6 +47,7 @@ import onCallRoutes from './routes/onCallRoutes';
 
 import downloadPdf from './routes/downloadPdf';
 import publicBookingRoutes from './routes/publicBookingRoutes';
+import customerPublicRoutes from './routes/customerPublicRoutes';
 import { requireSubscriptionAccess } from './middleware/subscriptionGuard';
 import { demoGuard } from './middleware/demoGuard';
 
@@ -111,6 +112,7 @@ app.use('/uploads/companyLogo', express.static(path.join(process.cwd(), 'uploads
 app.use('/uploads/fleetLogo', express.static(path.join(process.cwd(), 'uploads', 'fleetLogo'))); 
 app.use('/uploads/profileImg', express.static(path.join(process.cwd(), 'uploads', 'profileImg'))); 
 
+app.use('/api/public/customer', customerPublicRoutes);
 app.use('/api/public/booking', publicBookingRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/tenants', tenantRoutes);

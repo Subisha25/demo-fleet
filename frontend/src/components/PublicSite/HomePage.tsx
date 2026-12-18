@@ -121,35 +121,35 @@ export default function HomePage() {
         <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#5B3DF5]/5 rounded-full blur-3xl pointer-events-none -z-0" />
         <div className="absolute top-20 left-10 w-72 h-72 bg-indigo-500/5 rounded-full blur-2xl pointer-events-none -z-0" />
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-20 md:pt-20 md:pb-28">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-12 md:pt-12 md:pb-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 items-center">
             
             {/* Left Column: Headline, Copy & Distinct CTAs (7 cols) */}
-            <div className="lg:col-span-7 space-y-6 text-left">
+            <div className="lg:col-span-7 space-y-4 text-left">
               {/* Trust Badge */}
-              <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#5B3DF5]/10 border border-[#5B3DF5]/20 text-[#5B3DF5] text-xs font-bold uppercase tracking-wider">
-                <span className="w-2 h-2 rounded-full bg-[#5B3DF5] animate-pulse"></span>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#5B3DF5]/10 border border-[#5B3DF5]/20 text-[#5B3DF5] text-[11px] font-bold uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#5B3DF5] animate-pulse"></span>
                 <span>Enterprise Multi-Tenant Fleet Operations SaaS</span>
               </div>
 
               {/* Main Headline */}
-              <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-black text-[#17171D] tracking-tight leading-[1.12]">
+              <h1 className="text-3xl sm:text-4xl lg:text-[2.65rem] font-black text-[#17171D] tracking-tight leading-[1.14]">
                 The Modern Operating System for <span className="text-[#5B3DF5]">Scalable Fleets</span>
               </h1>
 
               {/* Supporting Copy */}
-              <p className="text-lg sm:text-xl text-[#686875] max-w-2xl leading-relaxed">
+              <p className="text-[15px] sm:text-base text-[#686875] max-w-xl leading-relaxed">
                 Empower your transport enterprise with automated driver dispatching, GPS digital trip sheets,
                 corporate monthly route card billing, and cryptographically secure tenant isolation.
               </p>
 
-              {/* Action Buttons — Distinct, Readable, High-Contrast */}
-              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+              {/* Action Buttons — Compact, Consistent, High-Contrast */}
+              <div className="pt-1 flex flex-wrap items-center gap-2.5">
                 {/* Primary CTA */}
                 <button
                   id="hero-register-fleet-btn"
                   onClick={() => navigate("/register-fleet")}
-                  className="px-7 py-3.5 text-base font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 rounded-xl shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/30 transition-all duration-200 transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
+                  className="h-10 px-4 text-sm font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 rounded-lg shadow-md shadow-indigo-500/20 hover:shadow-indigo-500/30 transition-all duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <span>Register Your Fleet</span>
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -161,9 +161,9 @@ export default function HomePage() {
                 <button
                   id="hero-demo-view-btn"
                   onClick={() => navigate("/demo-view")}
-                  className="px-6 py-3.5 text-base font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 hover:border-indigo-300 rounded-xl shadow-sm transition-all duration-200 flex items-center justify-center gap-2"
+                  className="h-10 px-4 text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 hover:border-indigo-300 rounded-lg shadow-xs transition-all duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
-                  <svg className="w-5 h-5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                   </svg>
@@ -174,7 +174,7 @@ export default function HomePage() {
                 <button
                   id="hero-book-cab-btn"
                   onClick={() => navigate("/book")}
-                  className="px-6 py-3.5 text-base font-bold text-[#5B3DF5] bg-white hover:bg-[#5B3DF5]/5 border border-[#5B3DF5]/30 hover:border-[#5B3DF5] rounded-xl shadow-sm transition-all duration-200 flex items-center justify-center gap-2"
+                  className="h-10 px-4 text-sm font-bold text-[#5B3DF5] bg-white hover:bg-[#5B3DF5]/5 border border-[#5B3DF5]/30 hover:border-[#5B3DF5] rounded-lg shadow-xs transition-all duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <svg className="w-4 h-4 text-[#5B3DF5]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -186,7 +186,7 @@ export default function HomePage() {
                 <button
                   id="hero-operator-login-btn"
                   onClick={() => navigate("/login")}
-                  className="px-5 py-3.5 text-sm font-semibold text-[#686875] hover:text-[#17171D] hover:bg-gray-100 rounded-xl transition-all"
+                  className="h-10 px-3.5 text-sm font-semibold text-[#686875] hover:text-[#17171D] hover:bg-gray-100 rounded-lg transition-all whitespace-nowrap flex items-center justify-center"
                 >
                   Fleet Login →
                 </button>
@@ -217,38 +217,38 @@ export default function HomePage() {
 
             {/* Right Column: Fleet Telemetry & Live Operations Showcase (5 cols) */}
             <div className="lg:col-span-5">
-              <div className="relative mx-auto max-w-md lg:max-w-none">
+              <div className="relative mx-auto max-w-[430px] lg:ml-auto lg:mr-0">
                 
                 {/* Main Card: Dispatch Command Center Preview */}
-                <div className="bg-[#111118] text-white rounded-2xl p-6 shadow-2xl border border-[#252535] space-y-5">
+                <div className="bg-[#111118] text-white rounded-2xl p-4 sm:p-5 shadow-2xl border border-[#252535] space-y-3.5">
                   
                   {/* Card Header */}
-                  <div className="flex items-center justify-between border-b border-[#252535] pb-4">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></div>
-                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 -ml-4"></div>
-                      <span className="text-xs font-bold tracking-wider text-gray-200 uppercase">Live Fleet Operations</span>
+                  <div className="flex items-center justify-between border-b border-[#252535] pb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></div>
+                      <div className="w-2 h-2 rounded-full bg-emerald-500 -ml-3.5"></div>
+                      <span className="text-[11px] font-bold tracking-wider text-gray-200 uppercase">Live Fleet Operations</span>
                     </div>
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#5B3DF5]/30 text-indigo-300 border border-[#5B3DF5]/40 font-semibold">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#5B3DF5]/30 text-indigo-300 border border-[#5B3DF5]/40 font-semibold">
                       TENANT: ACTIVE
                     </span>
                   </div>
 
                   {/* Active Trip Telemetry Row */}
-                  <div className="bg-[#1B1B26] p-4 rounded-xl border border-[#2B2B3D] space-y-3">
-                    <div className="flex items-center justify-between text-xs">
+                  <div className="bg-[#1B1B26] p-3.5 rounded-xl border border-[#2B2B3D] space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px]">
                       <span className="text-gray-400 font-medium">Duty Slip #TRIP-8492</span>
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">
                         DISPATCHED
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <div>
-                        <div className="text-sm font-bold text-white">Toyota Innova Crysta</div>
-                        <div className="text-xs text-gray-400">KA-05-MQ-9021 • Driver: Ramesh K.</div>
+                        <div className="text-[13px] font-bold text-white">Toyota Innova Crysta</div>
+                        <div className="text-[11px] text-gray-400">KA-05-MQ-9021 • Driver: Ramesh K.</div>
                       </div>
-                      <div className="text-right">
-                        <div className="text-sm font-mono font-bold text-indigo-400">₹1,850.00</div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[13px] font-mono font-bold text-indigo-400">₹1,850.00</div>
                         <div className="text-[10px] text-gray-400">GST 5% Included</div>
                       </div>
                     </div>
@@ -262,21 +262,21 @@ export default function HomePage() {
                   </div>
 
                   {/* Operational Metrics Subgrid */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#1B1B26] p-3.5 rounded-xl border border-[#2B2B3D]">
-                      <div className="text-xs text-gray-400">Active Duty Slips</div>
-                      <div className="text-xl font-black text-white mt-1">48 Vehicles</div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="bg-[#1B1B26] p-3 rounded-xl border border-[#2B2B3D]">
+                      <div className="text-[11px] text-gray-400">Active Duty Slips</div>
+                      <div className="text-lg font-black text-white mt-0.5">48 Vehicles</div>
                       <div className="text-[10px] text-emerald-400 mt-0.5 font-semibold">↑ 12% vs last week</div>
                     </div>
-                    <div className="bg-[#1B1B26] p-3.5 rounded-xl border border-[#2B2B3D]">
-                      <div className="text-xs text-gray-400">Monthly Invoiced</div>
-                      <div className="text-xl font-black text-white mt-1">₹8.42 Lakh</div>
+                    <div className="bg-[#1B1B26] p-3 rounded-xl border border-[#2B2B3D]">
+                      <div className="text-[11px] text-gray-400">Monthly Invoiced</div>
+                      <div className="text-lg font-black text-white mt-0.5">₹8.42 Lakh</div>
                       <div className="text-[10px] text-indigo-300 mt-0.5 font-semibold">Auto CGST+SGST</div>
                     </div>
                   </div>
 
                   {/* Floating Notification Pill */}
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-[#5B3DF5]/15 border border-[#5B3DF5]/30">
+                  <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#5B3DF5]/15 border border-[#5B3DF5]/30">
                     <div className="w-8 h-8 rounded-lg bg-[#5B3DF5] flex items-center justify-center shrink-0">
                       <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -298,11 +298,11 @@ export default function HomePage() {
 
         {/* High-Impact Platform KPI Strip */}
         <div className="bg-white border-y border-gray-200">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-5 text-center">
               {kpis.map((kpi, idx) => (
-                <div key={idx} className="space-y-1">
-                  <div className="text-3xl sm:text-4xl font-extrabold text-[#5B3DF5] tracking-tight">
+                <div key={idx} className="space-y-0.5">
+                  <div className="text-2xl sm:text-3xl font-extrabold text-[#5B3DF5] tracking-tight">
                     {kpi.value}
                   </div>
                   <div className="text-xs sm:text-sm font-bold text-[#17171D] uppercase tracking-wider">
@@ -321,26 +321,26 @@ export default function HomePage() {
       {/* ========================================================================= */}
       {/* CORE CAPABILITIES GRID                                                   */}
       {/* ========================================================================= */}
-      <section className="py-20 bg-[#F7F7FB]">
+      <section className="py-14 bg-[#F7F7FB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto space-y-4 mb-16">
+          <div className="text-center max-w-3xl mx-auto space-y-3 mb-10">
             <span className="inline-block px-3 py-1 rounded-full bg-[#5B3DF5]/10 text-[#5B3DF5] text-xs font-bold uppercase tracking-wider">
               Comprehensive Fleet Engine
             </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#17171D] tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#17171D] tracking-tight">
               Engineered for Transport Operators, Dispatchers & Corporate Clients
             </h2>
-            <p className="text-[#686875] text-base leading-relaxed">
+            <p className="text-[#686875] text-sm sm:text-base leading-relaxed">
               Every workflow from public booking intake to driver settlement is governed by strict
               database-level tenant boundaries and automated tax calculations.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {features.map((feat, idx) => (
               <div
                 key={idx}
-                className="bg-white rounded-2xl p-8 border border-gray-200/80 shadow-sm hover:shadow-md hover:border-[#5B3DF5]/30 transition-all duration-300 space-y-4 group flex flex-col justify-between"
+                className="bg-white rounded-2xl p-6 border border-gray-200/80 shadow-sm hover:shadow-md hover:border-[#5B3DF5]/30 transition-all duration-300 space-y-3 group flex flex-col justify-between"
               >
                 <div className="space-y-4">
                   <div className="w-12 h-12 rounded-xl bg-[#5B3DF5]/10 border border-[#5B3DF5]/20 flex items-center justify-center group-hover:bg-[#5B3DF5] group-hover:text-white transition-colors">
@@ -364,17 +364,17 @@ export default function HomePage() {
       {/* ========================================================================= */}
       {/* FLEET SHOWCASE SECTION                                                   */}
       {/* ========================================================================= */}
-      <section className="py-20 bg-white border-y border-gray-200">
+      <section className="py-14 bg-white border-y border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-6">
-            <div className="space-y-3 max-w-2xl">
+          <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-5">
+            <div className="space-y-2.5 max-w-2xl">
               <span className="inline-block px-3 py-1 rounded-full bg-[#5B3DF5]/10 text-[#5B3DF5] text-xs font-bold uppercase tracking-wider">
                 Fleet Vehicles
               </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#17171D] tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#17171D] tracking-tight">
                 Modern, Fully Maintained Commercial Fleet
               </h2>
-              <p className="text-[#686875] text-base">
+              <p className="text-[#686875] text-sm sm:text-base">
                 From luxury executive sedans to high-capacity staff shuttles, manage your vehicle categories
                 with real-time quota tracking and maintenance schedules.
               </p>
@@ -390,7 +390,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {fleetTypes.map((fleet, idx) => (
               <div
                 key={idx}
@@ -425,26 +425,26 @@ export default function HomePage() {
       {/* ========================================================================= */}
       {/* PRICING SECTION — NEAR-BLACK SAAS CARD CONTAINER WITH PURPLE ACCENTS     */}
       {/* ========================================================================= */}
-      <section className="py-20 bg-[#F7F7FB]">
+      <section className="py-14 bg-[#F7F7FB]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           
           {/* Main Dark Pricing Container: #111118 */}
-          <div className="bg-[#111118] rounded-3xl p-8 sm:p-12 lg:p-16 text-white relative overflow-hidden shadow-2xl border border-[#252535]">
+          <div className="bg-[#111118] rounded-3xl p-6 sm:p-10 lg:p-12 text-white relative overflow-hidden shadow-2xl border border-[#252535]">
             
             {/* Ambient Purple Glow */}
             <div className="absolute top-0 right-0 w-80 h-80 bg-[#5B3DF5]/10 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute bottom-0 left-0 w-80 h-80 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="relative z-10 max-w-5xl mx-auto space-y-10">
+            <div className="relative z-10 max-w-5xl mx-auto space-y-8">
               
-              <div className="text-center max-w-3xl mx-auto space-y-4">
-                <span className="inline-block px-3.5 py-1.5 rounded-full bg-[#5B3DF5]/20 border border-[#5B3DF5]/40 text-indigo-300 text-xs font-bold uppercase tracking-wider">
+              <div className="text-center max-w-3xl mx-auto space-y-3">
+                <span className="inline-block px-3 py-1 rounded-full bg-[#5B3DF5]/20 border border-[#5B3DF5]/40 text-indigo-300 text-xs font-bold uppercase tracking-wider">
                   Transparent Canonical Pricing
                 </span>
-                <h2 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-white">
+                <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">
                   Simple, Honest SaaS Plans Built for Scalable Fleet Growth
                 </h2>
-                <p className="text-base sm:text-lg text-gray-300 leading-relaxed">
+                <p className="text-sm sm:text-base text-gray-300 leading-relaxed">
                   Choose the plan that fits your current operational scale. Upgrade or renew seamlessly
                   with verified GST tax invoicing and 15% annual billing discounts.
                 </p>
@@ -610,30 +610,30 @@ export default function HomePage() {
       {/* ========================================================================= */}
       {/* FINAL CALL TO ACTION                                                     */}
       {/* ========================================================================= */}
-      <section className="py-20 bg-white border-t border-gray-200">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
+      <section className="py-14 bg-white border-t border-gray-200">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-5">
           <div className="flex justify-center">
-            <FleetFlowLogo variant="dark" size="lg" showTagline={false} />
+            <FleetFlowLogo variant="dark" size="md" showTagline={false} />
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-[#17171D] tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[#17171D] tracking-tight">
             Ready to Modernize Your Fleet Operations?
           </h2>
-          <p className="text-base sm:text-lg text-[#686875] max-w-2xl mx-auto leading-relaxed">
+          <p className="text-sm sm:text-base text-[#686875] max-w-2xl mx-auto leading-relaxed">
             Submit a public fleet registration request in under 2 minutes. Our platform desk will review
             your credentials and issue your cryptographically secure single-use activation invitation.
           </p>
-          <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
             <button
               id="cta-register-fleet-btn"
               onClick={() => navigate("/register-fleet")}
-              className="w-full sm:w-auto px-8 py-4 text-base font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 rounded-xl shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/30 transition-all transform hover:-translate-y-0.5"
+              className="w-full sm:w-auto px-6 py-3 text-sm font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 rounded-xl shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/30 transition-all"
             >
               Get Started with CABZ
             </button>
             <button
               id="cta-contact-btn"
               onClick={() => navigate("/contact")}
-              className="w-full sm:w-auto px-8 py-4 text-base font-bold text-[#17171D] bg-white border border-gray-300 hover:border-[#17171D] hover:bg-gray-50 rounded-xl transition-all"
+              className="w-full sm:w-auto px-6 py-3 text-sm font-bold text-[#17171D] bg-white border border-gray-300 hover:border-[#17171D] hover:bg-gray-50 rounded-xl transition-all"
             >
               Contact Our Transport Desk
             </button>

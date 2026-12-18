@@ -32,6 +32,7 @@ import { UniqueConstraintError } from "sequelize";
 import fs from 'fs';
 import { assertTenantOwnership, withTenant, isTenantError } from '../utils/tenantGuard';
 import { getTenantContext, ROOT_TENANT_ID } from '../context/tenantContext';
+import { buildTaxTenantCondition } from '../utils/taxScope';
 import { dispatchAuditedSms, sanitizeDltLocationString, validateMobileRecipient } from './smsServices';
 import { getFleetDocumentBranding } from './fleetBrandingService';
 
@@ -750,14 +751,21 @@ export const cancelBooking = async (req: any, res: Response) => {
         );
 
         if (cancelClientConf) {
+          const pickupLabel =
+            booking.pickupArea ||
+            booking.pickupAirport ||
+            booking.pickupStation ||
+            booking.pickupPoint ||
+            "";
           await sendEmailFromTemplate(cancelClientConf.emailCode, {
+            tenantId: booking.tenantId,
             UserName: user.username || "",
             UserEmail: user.email,
             OrderNumber: booking.bookingCode,
             CancelRemarks: remarks || "No remarks provided",
             BookingDetails: `
-            Pickup: ${booking.pickupArea}, ${booking.pickupCity}<br/>
-            Drop: ${booking.dropPoint}<br/>
+            Pickup: ${pickupLabel}${booking.pickupCity ? `, ${booking.pickupCity}` : ""}<br/>
+            Drop: ${booking.dropPoint || ""}<br/>
             Date: ${formattedBookingDate}<br/>
           `,
           });
@@ -1595,14 +1603,14 @@ export const getBookingDetails = async (req: Request, res: Response) => {
             {
               model: Company,
               as: "company",
-              attributes: ["companyId", "companyName", "allowTax"],
+              attributes: ["companyId", "tenantId", "companyName", "allowTax"],
             },
           ],
         },
         {
           model: Company,
           as: "company",
-          attributes: ["companyId", "companyName", "allowTax"],
+          attributes: ["companyId", "tenantId", "companyName", "allowTax"],
           required: false,
         },
         {
@@ -1931,11 +1939,17 @@ export const getBookingDetails = async (req: Request, res: Response) => {
       };
     });
 
-    // taxes
+    // Fleet-isolated taxes for the booking's owning fleet
     let taxDetails = null;
     if (allowTax && (allowTax.toLowerCase() === "yes" || allowTax === "true")) {
+      const taxTenantId =
+        (booking as any).tenantId ||
+        (booking as any).company?.tenantId ||
+        (booking as any).user?.company?.tenantId ||
+        getTenantContext()?.tenantId ||
+        ROOT_TENANT_ID;
       taxDetails = await Tax.findAll({
-        where: { isActive: true },
+        where: { isActive: true, ...buildTaxTenantCondition(taxTenantId) },
         attributes: ["taxId", "taxName", "taxPercent"],
       });
     }
@@ -4116,7 +4130,7 @@ export const getMonthlyBookings = async (req: Request, res: Response) => {
   }
 };
 
-const assertUserTenant = async (userId: string) => {
+const assertUserTenant = async (userId: string, req?: any) => {
   const user = await User.findByPk(userId);
   if (!user) {
     const err: any = new Error("User not found");
@@ -4124,6 +4138,18 @@ const assertUserTenant = async (userId: string) => {
     throw err;
   }
   assertTenantOwnership(user, "User");
+  if (req && String(req.role || "").toLowerCase() === "user") {
+    if (req.userId && String(req.userId) !== String(userId)) {
+      const err: any = new Error("Forbidden: Cannot access another user's bookings");
+      err.statusCode = 403;
+      throw err;
+    }
+    if (req.companyId && user.companyId && String(req.companyId) !== String(user.companyId)) {
+      const err: any = new Error("Forbidden: Company access denied");
+      err.statusCode = 403;
+      throw err;
+    }
+  }
   return user;
 };
 
@@ -4131,6 +4157,9 @@ const handleUserOrderError = (error: any, res: Response, msg: string) => {
   console.error(msg, error);
   if (error?.statusCode === 404 || error?.message === "User not found") {
     return res.status(404).json({ success: false, message: "User not found" });
+  }
+  if (error?.statusCode === 403) {
+    return res.status(403).json({ success: false, message: error.message || "Forbidden" });
   }
   if (isTenantError(error)) {
     return res.status(403).json({ success: false, message: error.message });
@@ -4142,7 +4171,7 @@ const handleUserOrderError = (error: any, res: Response, msg: string) => {
 export const getAllOrdersByUser = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
-    await assertUserTenant(userId);
+    await assertUserTenant(userId, req);
 
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
@@ -4171,7 +4200,7 @@ export const getAllOrdersByUser = async (req: Request, res: Response) => {
 export const getPendingOrdersByUser = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
-    await assertUserTenant(userId);
+    await assertUserTenant(userId, req);
 
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
@@ -4204,7 +4233,7 @@ export const getPendingOrdersByUser = async (req: Request, res: Response) => {
 export const getPendingInvoicesByUser = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
-    await assertUserTenant(userId);
+    await assertUserTenant(userId, req);
 
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
@@ -4252,7 +4281,7 @@ export const getPendingInvoicesByUser = async (req: Request, res: Response) => {
 export const getConfirmedOrdersByUser = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
-    await assertUserTenant(userId);
+    await assertUserTenant(userId, req);
 
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
@@ -4285,7 +4314,7 @@ export const getConfirmedOrdersByUser = async (req: Request, res: Response) => {
 export const getPaymentCompletedOrdersByUser = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
-    await assertUserTenant(userId);
+    await assertUserTenant(userId, req);
 
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
@@ -4318,7 +4347,7 @@ export const getPaymentCompletedOrdersByUser = async (req: Request, res: Respons
 export const getClosedOrdersByUser = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
-    await assertUserTenant(userId);
+    await assertUserTenant(userId, req);
 
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
@@ -4351,7 +4380,7 @@ export const getClosedOrdersByUser = async (req: Request, res: Response) => {
 export const getCancelledOrdersByUser = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
-    await assertUserTenant(userId);
+    await assertUserTenant(userId, req);
 
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
@@ -4383,7 +4412,7 @@ export const getCancelledOrdersByUser = async (req: Request, res: Response) => {
 export const getPaymentPendingOrdersByUser = async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
-    await assertUserTenant(userId);
+    await assertUserTenant(userId, req);
 
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;

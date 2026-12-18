@@ -80,11 +80,12 @@ export const createSubscriptionCheckout = async (req: Request, res: Response) =>
       discountAmount = Math.round((grossAmount - baseAmount) * 100) / 100; // 15% annual billing discount
     }
 
-    const taxRate = 18.0; // 18% GST (CGST 9% + SGST 9%)
-    const cgstAmount = Math.round(baseAmount * 0.09 * 100) / 100;
-    const sgstAmount = Math.round(baseAmount * 0.09 * 100) / 100;
-    const taxAmount = Math.round((cgstAmount + sgstAmount) * 100) / 100;
-    const totalAmount = Math.round((baseAmount + taxAmount) * 100) / 100;
+    // SaaS subscription charges exclude GST addition: totalAmount matches selected plan baseAmount
+    const taxRate = 0;
+    const cgstAmount = 0;
+    const sgstAmount = 0;
+    const taxAmount = 0;
+    const totalAmount = Math.round(baseAmount * 100) / 100;
 
     const subscription = await getOrCreateSubscription(tenantId);
     const invoiceNumber = generateSubscriptionInvoiceNumber();
@@ -114,10 +115,10 @@ export const createSubscriptionCheckout = async (req: Request, res: Response) =>
         discountAmount,
         discountApplied: normalizedCycle === 'ANNUAL' ? '15%' : '0%',
         taxableAmount: baseAmount,
-        cgst: cgstAmount,
-        sgst: sgstAmount,
-        cgstRate: '9%',
-        sgstRate: '9%',
+        cgst: 0,
+        sgst: 0,
+        cgstRate: '0%',
+        sgstRate: '0%',
       },
     });
 
@@ -135,10 +136,10 @@ export const createSubscriptionCheckout = async (req: Request, res: Response) =>
           discountAmount,
           baseAmount,
           taxableAmount: baseAmount,
-          taxRate: `${taxRate}% GST`,
-          cgstAmount,
-          sgstAmount,
-          taxAmount,
+          taxRate: '0%',
+          cgstAmount: 0,
+          sgstAmount: 0,
+          taxAmount: 0,
           totalAmount,
           currency: 'INR',
           periodStart: now.toISOString(),

@@ -166,9 +166,19 @@ const Header: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-30 h-16 flex items-center justify-between px-6 bg-white border-b border-gray-200 shadow-sm transition-colors duration-200">
+    <header className="sticky top-0 z-30 h-14 sm:h-16 flex items-center justify-between px-3 sm:px-6 bg-white border-b border-gray-200 shadow-sm transition-colors duration-200">
       {/* Left: Tenant Branding & Plan Badge */}
-      <div className="flex items-center space-x-3.5">
+      <div className="flex items-center space-x-2.5 sm:space-x-3.5 min-w-0">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('cabz:toggle_sidebar'))}
+          className="lg:hidden p-1.5 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-100 transition shrink-0"
+          aria-label="Toggle sidebar menu"
+        >
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
         <div className="flex items-center space-x-2.5 text-gray-900">
           {isSuperAdmin ? (
             <div className="w-8 h-8 rounded-lg bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600 shadow-sm">
@@ -195,7 +205,7 @@ const Header: React.FC = () => {
               {fleetInitials}
             </div>
           )}
-          <span className="font-bold tracking-tight text-base sm:text-lg text-gray-900 truncate max-w-xs" title={isSuperAdmin ? 'CABZ SaaS' : fleetName}>
+          <span className="font-bold tracking-tight text-sm sm:text-lg text-gray-900 truncate max-w-[115px] sm:max-w-xs" title={isSuperAdmin ? 'CABZ SaaS' : fleetName}>
             {isSuperAdmin
               ? 'CABZ SaaS'
               : fleetName}
@@ -204,7 +214,7 @@ const Header: React.FC = () => {
 
         {/* Identity Badge */}
         {isSuperAdmin ? (
-          <span className="px-2.5 py-0.5 text-[11px] font-extrabold rounded-full uppercase tracking-wider shadow-sm border bg-purple-50 text-purple-700 border-purple-200">
+          <span className="hidden sm:inline-block px-2.5 py-0.5 text-[11px] font-extrabold rounded-full uppercase tracking-wider shadow-sm border bg-purple-50 text-purple-700 border-purple-200 whitespace-nowrap">
             SuperAdmin
           </span>
         ) : isDemo ? (
@@ -295,11 +305,11 @@ const Header: React.FC = () => {
             </a>
           </div>
         )}
-        
+
 
 
         {/* Persistent Global Fleet Selector — STRICTLY SuperAdmin Only */}
-        {isSuperAdmin && (
+        {/* {isSuperAdmin && (
           <div className="flex items-center space-x-2 bg-gray-50 px-3 py-1.5 rounded-lg text-gray-700 text-xs border border-gray-300 shadow-sm">
             <FontAwesomeIcon icon={faExchangeAlt} className="text-xs text-purple-600" />
             <span className="font-semibold text-gray-600">Fleet Scope:</span>
@@ -319,11 +329,11 @@ const Header: React.FC = () => {
               ))}
             </select>
           </div>
-        )}
+        )} */}
       </div>
 
       {/* Right: Notifications, User Role & Logout */}
-      <div className="flex items-center space-x-3.5">
+      <div className="flex items-center space-x-2 sm:space-x-3.5 shrink-0">
         {/* SuperAdmin In-App Registration Notifications Bell */}
         {isSuperAdmin && (
           <div className="relative" ref={notifRef}>
@@ -426,15 +436,15 @@ const Header: React.FC = () => {
           </div>
         )}
 
-        <div className="flex items-center space-x-2 bg-gray-100 px-3 py-1 rounded-full text-gray-700 text-xs font-semibold border border-gray-200">
+        <div className="flex items-center space-x-1.5 bg-gray-100 px-2 sm:px-3 py-1 rounded-full text-gray-700 text-xs font-semibold border border-gray-200">
           <FontAwesomeIcon icon={faUserCircle} className="text-purple-600 text-sm" />
-          <span className="capitalize">{role}</span>
+          <span className="capitalize hidden sm:inline">{role}</span>
         </div>
 
         <div className="relative">
           <button
             onClick={handleLogout}
-            className="flex items-center space-x-2 bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 shadow-sm"
+            className="flex items-center space-x-1.5 sm:space-x-2 bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 text-white px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 shadow-sm whitespace-nowrap"
           >
             <FontAwesomeIcon icon={faSignOutAlt} />
             <span>Sign Out</span>

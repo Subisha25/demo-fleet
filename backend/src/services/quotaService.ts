@@ -362,6 +362,7 @@ export const isTenantInActiveFreeTrial = (sub: TenantSubscription): boolean => {
  */
 export const isSubscriptionExpired = (sub: TenantSubscription): boolean => {
   if (sub.status === 'SUSPENDED' || sub.status === 'CANCELED') return true;
+  if (sub.status === 'PAST_DUE') return true;
   if (sub.status === 'ACTIVE' && sub.currentPeriodEnd) {
     const end = new Date(sub.currentPeriodEnd);
     if (!isNaN(end.getTime()) && end < new Date()) {

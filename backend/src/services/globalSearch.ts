@@ -14,6 +14,7 @@ import { VehicleMaster } from '../models/vehicleMaster';
 import { Booking } from '../models/booking';
 import { User } from '../models/user';
 import { Invoice } from '../models/invoice';
+import { withTenant } from '../utils/tenantGuard';
 
 export const globalSearch = async (req: Request, res: Response) => {
   try {
@@ -87,12 +88,12 @@ case 'company': {
 }
 case 'tax': {
   result = await Tax.findAll({
-    where: {
+    where: withTenant({
       [Op.or]: [
         { taxName: { [Op.like]: `%${keyword}%`} },
         { taxPercent: { [Op.like]: `%${keyword}%` } },
       ],
-    },
+    }),
   });
   break;
 }

@@ -14,6 +14,9 @@ import {
   verifyOtpPassword,
   CompanyLogin,
   changePassword,
+  companyForgotPasswordSendOtp,
+  companyForgotPasswordVerifyOtp,
+  companyForgotPasswordReset,
 } from '../services/authServices';
 import { fleetLoginBySlug } from '../services/tenantService';
 import { requireUserQuota } from '../middleware/entitlementMiddleware';
@@ -48,5 +51,10 @@ router.put('/forgot-password/reset', forgetPassword);
 router.post('/forgot-password/reset', forgetPassword);
 
 router.put('/changePassword', changePassword);
+
+// Mobile Company Account Forgot Password (Email OTP)
+router.post('/company-forgot-password/send-otp', companyForgotPasswordSendOtp);
+router.post('/company-forgot-password/verify-otp', companyForgotPasswordVerifyOtp);
+router.post('/company-forgot-password/reset', companyForgotPasswordReset);
 
 export default router;

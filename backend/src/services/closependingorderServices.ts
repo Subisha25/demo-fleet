@@ -25,6 +25,7 @@ import { MonthlyInvoiceItems } from "../models/monthlyInvoiceItems";
 import { Sequelize } from "sequelize";
 import { InvoiceSequence } from "../models/invoice_sequence";
 import { assertTenantOwnership, isTenantError } from "../utils/tenantGuard";
+import { assertTaxesBelongToTenant } from "../utils/taxScope";
 import { getTenantContext, ROOT_TENANT_ID } from "../context/tenantContext";
 import { getFleetDocumentBranding } from './fleetBrandingService';
 import { handleDatabaseError } from '../utils/validationUtils';
@@ -1721,6 +1722,8 @@ export const createMonthlyInvoice = async (req: Request, res: Response) => {
     if (!company) return res.status(404).json({ success: false, message: "Company not found" });
     assertTenantOwnership(company, 'Company');
 
+    const companyTenantId = (company as any).tenantId || getTenantContext()?.tenantId || ROOT_TENANT_ID;
+
     // Normalize input routes: if routes is array, use it; otherwise fallback to single route object from body
     let rawRoutes: any[] = [];
     if (Array.isArray(routes) && routes.length > 0) {
@@ -1734,6 +1737,19 @@ export const createMonthlyInvoice = async (req: Request, res: Response) => {
         success: false,
         message: "At least one route item is required for the invoice",
       });
+    }
+
+    // Reject any cross-fleet taxIds injected in monthly invoice routes
+    const submittedMonthlyTaxIds: string[] = [];
+    for (const rItem of rawRoutes) {
+      if (Array.isArray(rItem?.taxes)) {
+        rItem.taxes.forEach((tx: any) => {
+          if (tx?.taxId) submittedMonthlyTaxIds.push(String(tx.taxId));
+        });
+      }
+    }
+    if (submittedMonthlyTaxIds.length > 0) {
+      await assertTaxesBelongToTenant(submittedMonthlyTaxIds, companyTenantId);
     }
 
     const routeItemsToSave: any[] = [];

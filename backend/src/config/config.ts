@@ -43,9 +43,20 @@ const config = {
   security: {
     jwtSecret: process.env.JWT_SECRET || "",
     accessTokenExpiry: process.env.ACCESS_TOKEN_EXPIRY || "3h",
+    passwordResetOtpExpiryMinutes: Math.max(1, parseInt(process.env.COMPANY_RESET_OTP_EXPIRY_MINUTES || process.env.PASSWORD_RESET_OTP_EXPIRY_MINUTES || "5", 10) || 5),
+    passwordResetOtpCooldownSeconds: Math.max(10, parseInt(process.env.COMPANY_RESET_OTP_COOLDOWN_SECONDS || "60", 10) || 60),
+    passwordResetMaxOtpAttempts: Math.max(1, parseInt(process.env.COMPANY_RESET_OTP_MAX_ATTEMPTS || "5", 10) || 5),
+    passwordResetMaxResendsPerWindow: Math.max(1, parseInt(process.env.COMPANY_RESET_OTP_MAX_RESENDS || "5", 10) || 5),
+    passwordResetWindowMinutes: Math.max(1, parseInt(process.env.COMPANY_RESET_TOKEN_EXPIRY_MINUTES || "10", 10) || 10),
   },
   app: {
     loginLink: process.env.LOGIN_LINK,
+  },
+  trial: {
+    extensionMinDays: 1,
+    extensionMaxDays: Math.max(1, parseInt(process.env.TRIAL_EXTENSION_MAX_DAYS || "60", 10) || 60),
+    defaultRequestDays: Math.max(1, parseInt(process.env.TRIAL_EXTENSION_DEFAULT_DAYS || "7", 10) || 7),
+    maxExtensionCycles: Math.max(1, parseInt(process.env.TRIAL_EXTENSION_MAX_CYCLES || "2", 10) || 2),
   },
   notifications: {
     notification_mock_mode: process.env.NOTIFICATION_MOCK_MODE !== "false",

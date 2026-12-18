@@ -9,7 +9,7 @@ import { Drivers } from '../models/drivers';
 import { OTP } from '../models/otp';
 import { USERS } from "../utils/costants";
 import { Op, Sequelize } from 'sequelize';
-import { sendEmailFromTemplate, fetchAllEmailConfs } from "../services/emailConfServices";
+import { sendEmailFromTemplate, fetchAllEmailConfs, sendCompanyPasswordResetOtpEmail } from "../services/emailConfServices";
 import { sendNotification } from './notificationService';
 const { ROLES } = USERS;
 import { normalizeManagerEmails } from '../utils/email';
@@ -21,6 +21,7 @@ import {
   validateEmailRecipient,
   validatePinCode,
   handleDatabaseError,
+  checkUserEmailConflict,
 } from '../utils/validationUtils';
 
 
@@ -91,11 +92,14 @@ export const empRegister = async (req: Request, res: Response) => {
    // const normalEmail = email.toLowerCase();
     //const normalPass = password.toLowerCase();
     
-    const existing = await Employee.findOne({ where: { email } });
-    if (existing) return res.status(400).json({ message: 'Email already registered' });
-    
+    // Normalized email uniqueness check across User and Employee identities
+    const cleanEmpEmail = String(email || '').trim().toLowerCase();
+    const emailConflict = await checkUserEmailConflict(cleanEmpEmail);
+    if (emailConflict.conflict) {
+      return res.status(409).json({ message: 'This email is already in use.' });
+    }
     const hashedPassword = await Security.hash(password, 10);
-    const employee = await Employee.create({ username, email, phno, password: hashedPassword, role, empManager });
+    const employee = await Employee.create({ username, email: cleanEmpEmail, phno, password: hashedPassword, role, empManager });
 
      res.status(201).json({ message: 'Registered successfully', employee })
     } catch (err) {
@@ -373,16 +377,14 @@ export const registerUser = async (req: Request, res: Response) => {
       }
     }
 
-    // Check duplicate email
-    const existingUserByEmail = await User.findOne({
-      where: Sequelize.where(Sequelize.fn('LOWER', Sequelize.col('email')), normalizedEmail)
-    });
-    if (existingUserByEmail) {
+    // Check duplicate email (normalized case-insensitive + trimmed across User and Employee)
+    const emailConflict = await checkUserEmailConflict(normalizedEmail);
+    if (emailConflict.conflict) {
       return res.status(409).json({
         success: false,
-        message: 'This email address is already registered.',
+        message: 'This email is already in use.',
         field: 'email',
-        errors: { email: 'This email address is already registered.' }
+        errors: { email: 'This email is already in use.' }
       });
     }
 
@@ -508,6 +510,7 @@ export const registerUser = async (req: Request, res: Response) => {
 export const userLogin = async (req: Request, res: Response) => {
   const email = (req.body.email || '').trim().toLowerCase();
   const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const adminRoles = ['superadmin', 'fleet_admin', 'admin'];
   
   try {
     // Validate input
@@ -519,53 +522,160 @@ export const userLogin = async (req: Request, res: Response) => {
       return;
     }
 
-    // Find user by email
-    const user = await User.findOne({ where: { email } });
-    
-    if (!user) {
-      res.status(404).json({ 
+    const [userRows, empUser] = await Promise.all([
+      User.findAll({ where: { email, isDeleted: false } }),
+      Employee.findOne({ where: { email } }),
+    ]);
+
+    const hasAdminEmp = Boolean(empUser && adminRoles.includes((empUser.role || '').toLowerCase()));
+    const hasAdminUser = userRows.some((u) => adminRoles.includes((u.role || '').toLowerCase()));
+    const companyUsers = userRows.filter(
+      (u) =>
+        !adminRoles.includes((u.role || '').toLowerCase()) &&
+        (u.role || '').toLowerCase() !== 'driver' &&
+        Boolean(u.companyId)
+    );
+
+    // Reject purely administrative accounts from logging into company user portal
+    if (companyUsers.length === 0) {
+      if (hasAdminEmp || hasAdminUser) {
+        res.status(403).json({
+          success: false,
+          message: 'Administrators cannot log in through the customer/company portal.',
+        });
+        return;
+      }
+      if (userRows.some((u) => (u.status || '').toLowerCase() === 'inactive')) {
+        res.status(403).json({
+          success: false,
+          message: 'Your corporate user account is inactive. Please contact your company administrator.',
+        });
+        return;
+      }
+      res.status(401).json({
         success: false,
-        message: 'User not found' 
+        message: 'Invalid email or password',
       });
       return;
     }
 
-    // Check if user has a password (in case it's null)
-    if (!user.password) {
-      res.status(500).json({ 
+    const activeCompanyUsers = companyUsers.filter(
+      (u) => (u.status || '').toLowerCase() !== 'inactive' && !u.isDeleted
+    );
+
+    if (activeCompanyUsers.length === 0) {
+      res.status(403).json({
         success: false,
-        message: 'User password not found in database' 
+        message: 'Your corporate user account is inactive. Please contact your company administrator.',
       });
       return;
     }
 
-    // Compare password
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      res.status(401).json({ 
+    // Match password strictly against the non-admin Company User password hash (never admin Employee hash)
+    let matchedUser: any = null;
+    let missingPassword = false;
+    for (const candidate of activeCompanyUsers) {
+      if (!candidate.password) {
+        missingPassword = true;
+        continue;
+      }
+      if (await bcrypt.compare(password, candidate.password)) {
+        matchedUser = candidate;
+        break;
+      }
+    }
+
+    if (!matchedUser) {
+      if (hasAdminEmp && empUser?.password && (await bcrypt.compare(password, empUser.password))) {
+        res.status(403).json({
+          success: false,
+          message: 'Administrators cannot log in through the customer/company portal.',
+        });
+        return;
+      }
+      if (missingPassword && activeCompanyUsers.every((u) => !u.password)) {
+        res.status(500).json({
+          success: false,
+          message: 'User password not found in database',
+        });
+        return;
+      }
+      res.status(401).json({
         success: false,
-        message: 'Invalid credentials' 
+        message: 'Invalid email or password',
       });
       return;
     }
+
+    const user = matchedUser;
+
+    // Server-side resolution of Company & Tenant (never trust client-side company/tenant IDs)
+    const company = user.companyId
+      ? await Company.findOne({ where: { companyId: user.companyId, isDeleted: false } })
+      : null;
+
+    if (user.companyId && !company) {
+      res.status(403).json({
+        success: false,
+        message: 'Associated company account is inactive or unavailable.',
+      });
+      return;
+    }
+
+    const effectiveTenantId = company?.tenantId || user.tenantId || ROOT_TENANT_ID;
+    const tenant = effectiveTenantId ? await Tenant.findByPk(effectiveTenantId) : null;
+
+    if (tenant && (tenant.isDeleted || (tenant.status || '').toLowerCase() === 'inactive')) {
+      res.status(403).json({
+        success: false,
+        message: 'Associated fleet service is currently unavailable.',
+      });
+      return;
+    }
+
+    const resolvedRole = user.companyManager ? 'manager' : (user.role || 'user');
 
     // Generate JWT token
     const accessToken = Security.generateJwtToken(
       { 
         userId: user.userId,
-        roles: user.role,
+        roles: resolvedRole,
         companyId: user.companyId,
-        tenantId: user.tenantId || ROOT_TENANT_ID
+        tenantId: effectiveTenantId,
+        email: user.email,
+        tokenVersion: Number((user as any).tokenVersion || 0),
       },
       config.security.jwtSecret,
       config.security.accessTokenExpiry
     );
 
+    const safeUser = user.toJSON ? user.toJSON() : { ...user };
+    delete (safeUser as any).password;
+    (safeUser as any).role = resolvedRole;
+
     res.status(200).json({
       success: true,
       message: 'Login successful',
-      User: user,
-      accessToken
+      User: safeUser,
+      accessToken,
+      company: company
+        ? {
+            companyId: company.companyId,
+            companyName: company.companyName,
+            companyLogo: company.companyLogo,
+            seoUrl: company.seoUrl,
+            tenantId: company.tenantId || effectiveTenantId,
+            isManagerApprovalRequired: Boolean((company as any).isManagerApprovalRequired),
+            managerApproval: Boolean((company as any).managerApproval),
+          }
+        : null,
+      fleet: tenant
+        ? {
+            tenantId: tenant.tenantId,
+            fleetName: tenant.name,
+            fleetSlug: tenant.slug,
+          }
+        : null,
     });
 
   } catch (err: any) {
@@ -592,18 +702,12 @@ export const CompanyLogin = async (req: Request, res: Response) => {
       });
     }
 
-    //  Reject SuperAdmin / Fleet Admin administrative accounts from logging into company user portal
-    const empUser = await Employee.findOne({ where: { email } });
-    if (empUser && ['superadmin', 'fleet_admin', 'admin'].includes((empUser.role || '').toLowerCase())) {
-      return res.status(403).json({
-        success: false,
-        message: "Fleet administrators and SuperAdmins cannot log in through the corporate client portal. Please use the administrative portal.",
-      });
-    }
-
-    //  Resolve Company & Fleet
+    //  Resolve Company & Fleet first, then evaluate Company User vs Admin boundary cleanly
     let tenant: any = null;
     let company: any = null;
+    const adminRoles = ['superadmin', 'fleet_admin', 'admin'];
+    const empUser = await Employee.findOne({ where: { email } });
+    const hasAdminEmp = Boolean(empUser && adminRoles.includes((empUser.role || '').toLowerCase()));
 
     if (fleetSlug) {
       tenant = await Tenant.findOne({
@@ -660,17 +764,28 @@ export const CompanyLogin = async (req: Request, res: Response) => {
 
     const companyTenantId = company.tenantId || ROOT_TENANT_ID;
 
-    //  Find user by email
-    const user = await User.findOne({ where: { email } });
+    //  Find user by email (prefer matching non-admin user in target company if multiple rows exist)
+    const userRows = await User.findAll({ where: { email, isDeleted: false } });
+    const companyScopedUser = userRows.find(
+      (u) => u.companyId === company.companyId && !adminRoles.includes((u.role || '').toLowerCase())
+    );
+    const user = companyScopedUser || userRows[0] || null;
+
     if (!user) {
+      if (hasAdminEmp) {
+        return res.status(403).json({
+          success: false,
+          message: "Fleet administrators and SuperAdmins cannot log in through the corporate client portal. Please use the administrative portal.",
+        });
+      }
       return res.status(401).json({
         success: false,
         message: "Invalid email or password",
       });
     }
 
-    // Reject administrative roles if somehow set on user model
-    if (['superadmin', 'fleet_admin', 'admin'].includes((user.role || '').toLowerCase())) {
+    // Reject administrative roles if somehow set on matched user model
+    if (adminRoles.includes((user.role || '').toLowerCase())) {
       return res.status(403).json({
         success: false,
         message: "Administrative accounts cannot log in through corporate client portal.",
@@ -730,17 +845,21 @@ export const CompanyLogin = async (req: Request, res: Response) => {
         companyId: company.companyId,
         tenantId: companyTenantId,
         email: user.email,
+        tokenVersion: Number((user as any).tokenVersion || 0),
       },
       config.security.jwtSecret,
       config.security.accessTokenExpiry
     );
+
+    const safeCompanyUser = user.toJSON ? user.toJSON() : { ...user };
+    delete (safeCompanyUser as any).password;
 
     //  Response
     res.status(200).json({
       success: true,
       message: "Login successful",
       User: {
-        ...user.toJSON(),
+        ...safeCompanyUser,
         role: updatedRole,
       },
       accessToken,
@@ -1381,23 +1500,531 @@ export const forgetPassword = async (req: Request, res: Response) => {
 };
 
 
-export const changePassword = async (req:Request, res:Response) => {
+export const changePassword = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password)
-      return res.status(400).json({ success: false, message: "Email and password are required" });
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const newPassword =
+      typeof req.body.newPassword === 'string'
+        ? req.body.newPassword
+        : typeof req.body.password === 'string'
+        ? req.body.password
+        : '';
+    const currentPassword =
+      typeof req.body.currentPassword === 'string'
+        ? req.body.currentPassword
+        : typeof req.body.oldPassword === 'string'
+        ? req.body.oldPassword
+        : undefined;
 
-    const user = await User.findOne({ where: { email } });
+    if (!email || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and new password are required",
+      });
+    }
 
-    if (!user)
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 6 characters.",
+      });
+    }
+
+    const adminRoles = ['superadmin', 'fleet_admin', 'admin'];
+    const users = await User.findAll({ where: { email, isDeleted: false } });
+    const targetUser =
+      users.find((u) => !adminRoles.includes((u.role || '').toLowerCase()) && Boolean(u.companyId)) ||
+      users.find((u) => !adminRoles.includes((u.role || '').toLowerCase())) ||
+      users[0] ||
+      null;
+
+    if (!targetUser) {
       return res.status(404).json({ success: false, message: "User not found" });
+    }
 
-    user.password = await bcrypt.hash(password, 10);
-    await user.save();
+    if (currentPassword !== undefined) {
+      const currentMatches = targetUser.password
+        ? await bcrypt.compare(currentPassword, targetUser.password)
+        : false;
+      if (!currentMatches) {
+        return res.status(401).json({
+          success: false,
+          message: "Current password is incorrect.",
+        });
+      }
+    }
 
-    res.json({ success: true, message: "Password changed successfully" });
-} catch (err: any) {
-  res.status(500).json({ success: false, message: "Error updating password", error: err.message });
+    targetUser.password = await bcrypt.hash(newPassword, 10);
+    await targetUser.save();
+
+    return res.json({ success: true, message: "Password changed successfully" });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      message: "Error updating password",
+      error: err.message,
+    });
+  }
+};
+
+// ========== COMPANY PORTAL MOBILE FORGOT PASSWORD (EMAIL OTP) ==========
+
+const COMPANY_OTP_ADMIN_ROLES = ['superadmin', 'fleet_admin', 'admin', 'driver'];
+const COMPANY_OTP_SESSION_TAG = 'COMPANY_PWD_RESET';
+const COMPANY_OTP_RESEND_WINDOW_MS = 15 * 60 * 1000;
+
+interface CompanyOtpRateEntry {
+  lastSentAt: number;
+  windowStartAt: number;
+  windowCount: number;
 }
+
+const companyOtpRateLimiter = new Map<string, CompanyOtpRateEntry>();
+
+export const __resetCompanyOtpRateLimitForTests = (email?: string) => {
+  if (email) {
+    companyOtpRateLimiter.delete(email.trim().toLowerCase());
+  } else {
+    companyOtpRateLimiter.clear();
+  }
+};
+
+const hashCompanyResetSecret = (rawSecret: string, scopeKey: string): string => {
+  return crypto.createHash('sha256').update(`${scopeKey}:${rawSecret}`).digest('hex');
+};
+
+const timingSafeHexEqual = (a: string, b: string): boolean => {
+  if (!a || !b || a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+  } catch {
+    return false;
+  }
+};
+
+const extractOptionalCallerAuth = (req: Request): {
+  userId?: string;
+  companyId?: string;
+  tenantId?: string;
+  email?: string;
+  role?: string;
+} | null => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  const rawToken = header.split(' ')[1];
+  if (!rawToken) return null;
+  try {
+    const secret = config.security.jwtSecret || process.env.JWT_SECRET || 'jk23DFEo';
+    const decoded = Security.validateJwtToken(rawToken, secret) as any;
+    return {
+      userId: decoded?.userId ? String(decoded.userId) : undefined,
+      companyId: decoded?.companyId ? String(decoded.companyId) : undefined,
+      tenantId: decoded?.tenantId ? String(decoded.tenantId) : undefined,
+      email: decoded?.email ? String(decoded.email).trim().toLowerCase() : undefined,
+      role: String(decoded?.role || decoded?.roles || '').toLowerCase(),
+    };
+  } catch {
+    return null;
+  }
+};
+
+const findCompanyUserForReset = async (rawEmail: string, preferredCompanyId?: string) => {
+  const email = (rawEmail || '').trim().toLowerCase();
+  if (!email) return null;
+  const candidates = await User.findAll({ where: { email, isDeleted: false } });
+  const corporateCandidates = candidates.filter((u) => {
+    const roleLower = String(u.role || '').toLowerCase();
+    return !COMPANY_OTP_ADMIN_ROLES.includes(roleLower) && Boolean(u.companyId);
+  });
+  if (corporateCandidates.length === 0) return null;
+  if (preferredCompanyId) {
+    const companyMatch = corporateCandidates.find((u) => u.companyId === preferredCompanyId);
+    if (companyMatch) return companyMatch;
+  }
+  return corporateCandidates[0];
+};
+
+const evaluateCompanyOtpRateLimit = (normalizedEmail: string): { allowed: boolean; retryAfterSeconds: number; reason?: string } => {
+  const now = Date.now();
+  const cooldownMs = (config.security.passwordResetOtpCooldownSeconds || 60) * 1000;
+  const maxResends = config.security.passwordResetMaxResendsPerWindow || 5;
+  const entry = companyOtpRateLimiter.get(normalizedEmail);
+  if (!entry) return { allowed: true, retryAfterSeconds: 0 };
+
+  const elapsedSinceLast = now - entry.lastSentAt;
+  if (elapsedSinceLast < cooldownMs) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - elapsedSinceLast) / 1000));
+    return {
+      allowed: false,
+      retryAfterSeconds,
+      reason: `Please wait ${retryAfterSeconds} seconds before requesting a new OTP.`,
+    };
+  }
+
+  const inWindow = now - entry.windowStartAt < COMPANY_OTP_RESEND_WINDOW_MS;
+  if (inWindow && entry.windowCount >= maxResends) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((COMPANY_OTP_RESEND_WINDOW_MS - (now - entry.windowStartAt)) / 1000));
+    return {
+      allowed: false,
+      retryAfterSeconds,
+      reason: 'Too many OTP requests. Please try again later.',
+    };
+  }
+
+  return { allowed: true, retryAfterSeconds: 0 };
+};
+
+const recordCompanyOtpDispatch = (normalizedEmail: string) => {
+  const now = Date.now();
+  const existing = companyOtpRateLimiter.get(normalizedEmail);
+  if (!existing || now - existing.windowStartAt >= COMPANY_OTP_RESEND_WINDOW_MS) {
+    companyOtpRateLimiter.set(normalizedEmail, {
+      lastSentAt: now,
+      windowStartAt: now,
+      windowCount: 1,
+    });
+    return;
+  }
+  existing.lastSentAt = now;
+  existing.windowCount += 1;
+};
+
+export const companyForgotPasswordSendOtp = async (req: Request, res: Response) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const genericOkMessage = 'If the email is registered as a corporate account, an OTP has been sent.';
+  const expiryMinutes = config.security.passwordResetOtpExpiryMinutes || 5;
+  const cooldownSeconds = config.security.passwordResetOtpCooldownSeconds || 60;
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please enter a valid registered corporate email address.',
+    });
+  }
+
+  try {
+    const rateCheck = evaluateCompanyOtpRateLimit(email);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({
+        success: false,
+        message: rateCheck.reason,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+      });
+    }
+
+    const callerAuth = extractOptionalCallerAuth(req);
+    const targetUser = await findCompanyUserForReset(email, callerAuth?.companyId);
+
+    // Do not reveal account existence, and prevent cross-company or inactive triggers
+    if (
+      !targetUser ||
+      String(targetUser.status || '').toLowerCase() === 'inactive' ||
+      (callerAuth?.companyId && targetUser.companyId !== callerAuth.companyId)
+    ) {
+      recordCompanyOtpDispatch(email);
+      return res.status(200).json({
+        success: true,
+        message: genericOkMessage,
+        expiresInMinutes: expiryMinutes,
+        cooldownSeconds,
+      });
+    }
+
+    // DB-level cooldown guard as a secondary safeguard across server restarts
+    const recentDbOtp = await OTP.findOne({
+      where: {
+        loginId: targetUser.userId,
+        sessionId: COMPANY_OTP_SESSION_TAG,
+        createdAt: { [Op.gt]: new Date(Date.now() - cooldownSeconds * 1000) },
+      },
+    });
+    if (recentDbOtp) {
+      const waitSec = Math.max(
+        1,
+        Math.ceil((cooldownSeconds * 1000 - (Date.now() - new Date(recentDbOtp.createdAt).getTime())) / 1000)
+      );
+      return res.status(429).json({
+        success: false,
+        message: `Please wait ${waitSec} seconds before requesting a new OTP.`,
+        retryAfterSeconds: waitSec,
+      });
+    }
+
+    const company = targetUser.companyId
+      ? await Company.findOne({
+          where: { companyId: targetUser.companyId, isDeleted: false },
+          attributes: ['companyId', 'companyName', 'tenantId'],
+        })
+      : null;
+    if (targetUser.companyId && !company) {
+      recordCompanyOtpDispatch(email);
+      return res.status(200).json({
+        success: true,
+        message: genericOkMessage,
+        expiresInMinutes: expiryMinutes,
+        cooldownSeconds,
+      });
+    }
+
+    const rawOtp = crypto.randomInt(100000, 1000000).toString();
+    const hashedOtp = hashCompanyResetSecret(rawOtp, `company-otp:${targetUser.userId}`);
+
+    await OTP.destroy({ where: { loginId: targetUser.userId } });
+    await OTP.create({
+      otp: hashedOtp,
+      loginId: targetUser.userId,
+      sessionId: COMPANY_OTP_SESSION_TAG,
+      attempts: 0,
+      expiresAt: new Date(Date.now() + expiryMinutes * 60 * 1000),
+    });
+
+    try {
+      const emailResult = await sendCompanyPasswordResetOtpEmail({
+        to: targetUser.email,
+        recipientName: targetUser.username,
+        otp: rawOtp,
+        expiryMinutes,
+        companyName: company?.companyName,
+        tenantId: company?.tenantId || targetUser.tenantId || ROOT_TENANT_ID,
+      });
+
+      if (
+        emailResult?.rejected &&
+        emailResult.rejected.some((r: any) => String(r).toLowerCase().includes(targetUser.email.toLowerCase()))
+      ) {
+        await OTP.destroy({ where: { loginId: targetUser.userId } });
+        return res.status(502).json({
+          success: false,
+          message: 'Email delivery was rejected by provider. Please try again later.',
+        });
+      }
+    } catch (sendErr: any) {
+      await OTP.destroy({ where: { loginId: targetUser.userId } });
+      console.error('[companyForgotPasswordSendOtp] Email delivery error:', sendErr?.message || sendErr);
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to send verification OTP email right now. Please try again later.',
+      });
+    }
+
+    recordCompanyOtpDispatch(email);
+    return res.status(200).json({
+      success: true,
+      message: genericOkMessage,
+      expiresInMinutes: expiryMinutes,
+      cooldownSeconds,
+    });
+  } catch (err: any) {
+    console.error('[companyForgotPasswordSendOtp] Error:', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to process OTP request right now.',
+    });
+  }
+};
+
+export const companyForgotPasswordVerifyOtp = async (req: Request, res: Response) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const rawOtp = String(req.body.otp || '').trim();
+  const maxAttempts = config.security.passwordResetMaxOtpAttempts || 5;
+  const resetWindowMinutes = config.security.passwordResetWindowMinutes || 10;
+
+  try {
+    if (!email || !/^\d{6}$/.test(rawOtp)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid registered email and 6-digit OTP are required.',
+      });
+    }
+
+    const callerAuth = extractOptionalCallerAuth(req);
+    const targetUser = await findCompanyUserForReset(email, callerAuth?.companyId);
+
+    if (
+      !targetUser ||
+      String(targetUser.status || '').toLowerCase() === 'inactive' ||
+      (callerAuth?.companyId && targetUser.companyId !== callerAuth.companyId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired OTP.',
+      });
+    }
+
+    const record = await OTP.findOne({
+      where: { loginId: targetUser.userId, sessionId: COMPANY_OTP_SESSION_TAG },
+    });
+
+    if (!record || !record.otp) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired OTP.',
+      });
+    }
+
+    if (new Date(record.expiresAt) < new Date()) {
+      await OTP.destroy({ where: { otpId: record.otpId } });
+      return res.status(400).json({
+        success: false,
+        message: 'OTP has expired. Please request a new OTP.',
+      });
+    }
+
+    const nextAttempts = Number(record.attempts || 0) + 1;
+    const expectedHash = hashCompanyResetSecret(rawOtp, `company-otp:${targetUser.userId}`);
+    const isMatch = timingSafeHexEqual(expectedHash, record.otp);
+
+    if (!isMatch) {
+      const remaining = maxAttempts - nextAttempts;
+      if (remaining <= 0) {
+        await OTP.destroy({ where: { otpId: record.otpId } });
+        return res.status(429).json({
+          success: false,
+          message: 'Too many incorrect OTP attempts. Please request a new OTP.',
+          remainingAttempts: 0,
+        });
+      }
+      await record.update({ attempts: nextAttempts });
+      return res.status(400).json({
+        success: false,
+        message: `Invalid OTP. ${remaining} attempt(s) remaining.`,
+        remainingAttempts: remaining,
+      });
+    }
+
+    const rawResetToken = crypto.randomBytes(32).toString('hex');
+    const hashedResetToken = hashCompanyResetSecret(
+      rawResetToken,
+      `company-reset-token:${targetUser.userId}`
+    );
+
+    await record.update({
+      otp: null,
+      attempts: nextAttempts,
+      resetToken: hashedResetToken,
+      verifiedAt: new Date(),
+      expiresAt: new Date(Date.now() + resetWindowMinutes * 60 * 1000),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'OTP verified successfully.',
+      resetToken: rawResetToken,
+      expiresInMinutes: resetWindowMinutes,
+    });
+  } catch (err: any) {
+    console.error('[companyForgotPasswordVerifyOtp] Error:', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to verify OTP right now.',
+    });
+  }
+};
+
+export const companyForgotPasswordReset = async (req: Request, res: Response) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const resetToken = String(req.body.resetToken || '').trim();
+  const newPassword =
+    typeof req.body.newPassword === 'string'
+      ? req.body.newPassword
+      : typeof req.body.password === 'string'
+      ? req.body.password
+      : '';
+  const confirmPassword =
+    typeof req.body.confirmPassword === 'string' ? req.body.confirmPassword : '';
+
+  try {
+    if (!email || !resetToken || !newPassword || !confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email, verification token, new password, and confirmation are required.',
+      });
+    }
+
+    if (newPassword.trim().length < 6 || newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 6 characters.',
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password and confirm password do not match.',
+      });
+    }
+
+    const callerAuth = extractOptionalCallerAuth(req);
+    const targetUser = await findCompanyUserForReset(email, callerAuth?.companyId);
+
+    if (
+      !targetUser ||
+      String(targetUser.status || '').toLowerCase() === 'inactive' ||
+      (callerAuth?.companyId && targetUser.companyId !== callerAuth.companyId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Invalid or expired password reset session.',
+      });
+    }
+
+    const marker = await OTP.findOne({
+      where: { loginId: targetUser.userId, sessionId: COMPANY_OTP_SESSION_TAG },
+    });
+
+    if (
+      !marker ||
+      marker.otp !== null ||
+      !marker.verifiedAt ||
+      !marker.resetToken ||
+      new Date(marker.expiresAt) < new Date()
+    ) {
+      if (marker) {
+        await OTP.destroy({ where: { otpId: marker.otpId } });
+      }
+      return res.status(400).json({
+        success: false,
+        message: 'OTP verification expired or incomplete. Please restart password reset.',
+      });
+    }
+
+    const expectedResetHash = hashCompanyResetSecret(
+      resetToken,
+      `company-reset-token:${targetUser.userId}`
+    );
+    if (!timingSafeHexEqual(expectedResetHash, marker.resetToken)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Invalid or forged password reset token.',
+      });
+    }
+
+    const hashedPassword = await Security.hash(newPassword, 10);
+    const nextTokenVersion = Number((targetUser as any).tokenVersion || 0) + 1;
+
+    await User.update(
+      {
+        password: hashedPassword,
+        tokenVersion: nextTokenVersion,
+      },
+      { where: { userId: targetUser.userId } }
+    );
+
+    // Destroy OTP/reset marker immediately so reset token cannot be reused
+    await OTP.destroy({ where: { loginId: targetUser.userId } });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password updated successfully. Please sign in with your new password.',
+      requireReauth: true,
+    });
+  } catch (err: any) {
+    console.error('[companyForgotPasswordReset] Error:', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      message: 'Error updating password.',
+    });
+  }
 };
 

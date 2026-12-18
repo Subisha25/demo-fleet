@@ -40,21 +40,21 @@ export default function PublicHeader() {
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 sm:h-20 gap-4">
+        <div className="flex items-center justify-between h-14 sm:h-16 gap-3">
           {/* Canonical FleetFlow Brand Logo */}
-          <Link to="/" className="flex items-center shrink-0 focus:outline-none focus:ring-2 focus:ring-[#5B3DF5]/30 rounded-xl p-1 transition-transform hover:scale-[1.02]">
-            <FleetFlowLogo variant="dark" size="md" showTagline={true} />
+          <Link to="/" className="flex items-center shrink-0 focus:outline-none focus:ring-2 focus:ring-[#5B3DF5]/30 rounded-lg p-0.5 transition-transform hover:scale-[1.02]">
+            <FleetFlowLogo variant="dark" size="sm" showTagline={true} />
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav className="public-navbar hidden lg:flex items-center gap-1.5">
+          <nav className="public-navbar hidden lg:flex items-center gap-1">
             {navLinks.map((link) => {
               const active = isActive(link.path);
               return (
                 <Link
                   key={link.name}
                   to={link.path}
-                  className={`nav-link px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 relative whitespace-nowrap flex items-center ${
+                  className={`nav-link px-2.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all duration-200 relative whitespace-nowrap flex items-center ${
                     active
                       ? "active text-[#5B3DF5] font-bold bg-[#F3F0FF]"
                       : "text-[#303044] hover:text-[#5B3DF5] hover:bg-[#F3F0FF]"
@@ -62,7 +62,7 @@ export default function PublicHeader() {
                 >
                   <span>{link.name}</span>
                   {active && (
-                    <span className="absolute bottom-1 left-3.5 right-3.5 h-0.5 bg-[#5B3DF5] rounded-full" />
+                    <span className="absolute bottom-0.5 left-2.5 right-2.5 h-0.5 bg-[#5B3DF5] rounded-full" />
                   )}
                 </Link>
               );
@@ -70,16 +70,16 @@ export default function PublicHeader() {
           </nav>
 
           {/* Distinct, Polished Desktop Actions */}
-          <div className="hidden md:flex items-center gap-3 shrink-0">
+          <div className="hidden md:flex items-center gap-2 shrink-0">
             {/* Demo View Button (Read-Only Preview) */}
             <button
               id="header-demo-view-btn"
               type="button"
               onClick={() => navigate("/demo-view")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all whitespace-nowrap shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-all whitespace-nowrap shadow-xs"
               title="Explore read-only live preview of the complete Fleet Admin platform"
             >
-              <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
               </svg>
@@ -91,9 +91,9 @@ export default function PublicHeader() {
               id="header-book-cab-btn"
               type="button"
               onClick={() => navigate("/book")}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-[#5B3DF5] bg-[#5B3DF5]/5 hover:bg-[#F3F0FF] hover:text-[#4326C6] border border-[#5B3DF5]/30 hover:border-[#5B3DF5] rounded-xl transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5B3DF5]/30 shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-bold text-[#5B3DF5] bg-[#5B3DF5]/5 hover:bg-[#F3F0FF] hover:text-[#4326C6] border border-[#5B3DF5]/30 hover:border-[#5B3DF5] rounded-lg transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5B3DF5]/30 shadow-xs"
             >
-              <svg className="w-4 h-4 text-[#5B3DF5]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-3.5 h-3.5 text-[#5B3DF5]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
               <span>Book a Cab</span>
@@ -104,7 +104,7 @@ export default function PublicHeader() {
               id="header-fleet-login-btn"
               type="button"
               onClick={() => navigate("/login")}
-              className="px-4 py-2 text-sm font-semibold text-[#303044] hover:text-[#5B3DF5] bg-gray-50 hover:bg-[#F3F0FF] border border-gray-200 hover:border-[#5B3DF5]/30 rounded-xl transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-purple-200 shadow-xs"
+              className="px-3 py-1.5 text-[13px] font-semibold text-[#303044] hover:text-[#5B3DF5] bg-gray-50 hover:bg-[#F3F0FF] border border-gray-200 hover:border-[#5B3DF5]/30 rounded-lg transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-purple-200 shadow-xs"
             >
               Fleet Login
             </button>
@@ -114,7 +114,7 @@ export default function PublicHeader() {
               id="header-register-fleet-btn"
               type="button"
               onClick={() => navigate("/register-fleet")}
-              className="px-5 py-2 text-sm font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 rounded-xl shadow-md hover:shadow-indigo-500/25 transition-all transform hover:-translate-y-0.5 whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5B3DF5]"
+              className="px-3.5 py-1.5 text-[13px] font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 rounded-lg shadow-sm hover:shadow-indigo-500/25 transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#5B3DF5]"
             >
               Register Fleet
             </button>

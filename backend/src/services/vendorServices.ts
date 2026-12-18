@@ -224,16 +224,23 @@ export const confirmBooking = async (req: any, res: Response) => {
     //const vehicleModelName = vehicleMaster?.vehicleModelName ?? "";
     console.log("vehic num ",booking?.vehicle?.vehicleMaster?.vehicleNumber);
     try {
+      const pickupLabel =
+        booking?.pickupArea ||
+        booking?.pickupAirport ||
+        booking?.pickupStation ||
+        booking?.pickupPoint ||
+        "";
 
     console.log("driverdetails email send ",driver?.phno);
     // 🔹 Send email to USER
     if (user?.email && orderConfirmConf) {
       await sendEmailFromTemplate(orderConfirmConf.emailCode, {
+        ...(booking?.tenantId ? { tenantId: String(booking.tenantId) } : {}),
         UserName: user?.username ?? "",
         UserEmail: user?.email ?? "",
         OrderNumber: booking?.bookingCode ?? "",
         BookingDetails: `
-          Pickup: ${booking?.pickupArea ?? ""}, ${booking?.pickupCity ?? ""}<br/>
+          Pickup: ${pickupLabel}${booking?.pickupCity ? `, ${booking.pickupCity}` : ""}<br/>
           Drop:  ${booking?.dropPoint ?? ""}<br/>
           Date: ${formattedBookingDate}
         `,
@@ -254,11 +261,12 @@ export const confirmBooking = async (req: any, res: Response) => {
 
    if (driverEmail && driverConfirmConf) {
   await sendEmailFromTemplate(driverConfirmConf.emailCode, {
+    ...(booking?.tenantId ? { tenantId: String(booking.tenantId) } : {}),
     to: driverEmail,  
     DriverName: driver?.driverName ?? "",
     OrderNumber: booking?.bookingCode ?? "",
     BookingDetails: `
-      Pickup: ${booking?.pickupArea ?? ""}, ${booking?.pickupCity ?? ""}<br/>
+      Pickup: ${pickupLabel}${booking?.pickupCity ? `, ${booking.pickupCity}` : ""}<br/>
       Drop: ${booking?.dropPoint ?? ""}<br/>
       BookingDate: ${formattedBookingDate}
     `,
@@ -443,14 +451,21 @@ export const confirmBookingforWeb = async (req: any, res: Response) => {
       const driverConfirmConf = emailConfigs.find((conf: any) => conf.emailCode === "ORDER_CONFIRMATION_DRIVER");
 
       try {
+        const pickupLabel =
+          booking?.pickupArea ||
+          booking?.pickupAirport ||
+          booking?.pickupStation ||
+          booking?.pickupPoint ||
+          "";
         // User email
         if (user?.email && orderConfirmConf) {
           await sendEmailFromTemplate(orderConfirmConf.emailCode, {
+            ...(booking?.tenantId ? { tenantId: String(booking.tenantId) } : {}),
             UserName: user?.username ?? "",
             UserEmail: user?.email ?? "",
             OrderNumber: booking?.bookingCode ?? "",
             BookingDetails: `
-              Pickup: ${booking?.pickupArea ?? ""}, ${booking?.pickupCity ?? ""}<br/>
+              Pickup: ${pickupLabel}${booking?.pickupCity ? `, ${booking.pickupCity}` : ""}<br/>
               Drop:  ${booking?.dropPoint ?? ""}<br/>
               Pickup Date: ${formattedBookingDate}
             `,
@@ -472,11 +487,12 @@ export const confirmBookingforWeb = async (req: any, res: Response) => {
         const driverEmail = driver?.driverEmail;
         if (driverEmail && driverConfirmConf) {
           await sendEmailFromTemplate(driverConfirmConf.emailCode, {
+            ...(booking?.tenantId ? { tenantId: String(booking.tenantId) } : {}),
             to: driverEmail,
             DriverName: driver?.driverName ?? "",
             OrderNumber: booking?.bookingCode ?? "",
             BookingDetails: `
-              Pickup: ${booking?.pickupArea ?? ""}, ${booking?.pickupCity ?? ""}<br/>
+              Pickup: ${pickupLabel}${booking?.pickupCity ? `, ${booking.pickupCity}` : ""}<br/>
               Drop: ${booking?.dropPoint ?? ""}<br/>
               BookingDate: ${formattedBookingDate}
             `,
@@ -1253,12 +1269,19 @@ export const updateBookingVehicleDriver = async (req: any, res: Response) => {
 
     try {
       if (driver?.driverEmail && driverConfirmConf) {
+        const pickupLabel =
+          booking?.pickupArea ||
+          booking?.pickupAirport ||
+          booking?.pickupStation ||
+          booking?.pickupPoint ||
+          "";
         await sendEmailFromTemplate(driverConfirmConf.emailCode, {
+          ...(booking?.tenantId ? { tenantId: String(booking.tenantId) } : {}),
           to: driver.driverEmail,
           DriverName: driver?.driverName ?? "",
           OrderNumber: booking?.bookingCode ?? "",
           BookingDetails: `
-            Pickup: ${booking?.pickupArea ?? ""}, ${booking?.pickupCity ?? ""}<br/>
+            Pickup: ${pickupLabel}${booking?.pickupCity ? `, ${booking.pickupCity}` : ""}<br/>
             Drop: ${booking?.dropPoint ?? ""}<br/>
             BookingDate: ${formattedBookingDate}
           `,

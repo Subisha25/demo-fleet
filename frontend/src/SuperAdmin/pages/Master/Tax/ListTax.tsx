@@ -72,9 +72,8 @@ export default function ListMasterTax() {
       setTaxes(updated);
       setModalType("delete-success");
       showToast("Tax deleted successfully!", "success");
-    } catch (err) {
-     
-      showToast("Failed to delete tax.", "error");
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || "Failed to delete tax.", "error");
     }
     setTargetItem(null);
   };
@@ -99,26 +98,30 @@ export default function ListMasterTax() {
   };
 
   const handleEditSubmit = async () => {
-    if (!editData.taxName.trim()) {
+    const cleanName = editData.taxName.trim();
+    if (!cleanName) {
       showToast("Tax name is required.", "warn");
+      return;
+    }
+    if (!Number.isFinite(editData.taxPercent) || editData.taxPercent < 0 || editData.taxPercent > 100) {
+      showToast("Tax Percent must be between 0 and 100.", "warn");
       return;
     }
 
     try {
       await axiosInstance.put(`/emp/editTax/${editData.taxId}`, {
-        taxName: editData.taxName,
+        taxName: cleanName,
         taxPercent: editData.taxPercent,
         isActive: editData.isActive,
       });
       const updated = taxes.map((tax) =>
-        tax.taxId === editData.taxId ? editData : tax
+        tax.taxId === editData.taxId ? { ...editData, taxName: cleanName } : tax
       );
       setTaxes(updated);
       setEditingTax(null);
       showToast("Tax updated successfully!", "success");
-    } catch (err) {
-    
-      showToast("Failed to update tax.", "error");
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || "Failed to update tax.", "error");
     }
   };
 

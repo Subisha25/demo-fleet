@@ -167,6 +167,13 @@ approvedManagerById!: string | null;
   })
   isConfirmed!: boolean;
 
+  @Column({
+    type: DataType.INTEGER,
+    defaultValue: 0,
+    allowNull: false,
+  })
+  tokenVersion!: number;
+
   
 @Column(DataType.JSON)         // <-- new
 addresses!: Array<{

@@ -28,6 +28,7 @@ import { sendSmsNotifications } from '../utils/smsNotifications';
 import crypto from "crypto";
 import { getTenantContext, ROOT_TENANT_ID } from '../context/tenantContext';
 import { assertTenantOwnership, isTenantError } from '../utils/tenantGuard';
+import { buildTaxTenantCondition, getAuthorizedTaxFilterFromRequest } from '../utils/taxScope';
 import { generateUniqueCompanySlug } from '../utils/slugUtils';
 import {
   validateMobileRecipient as validateMobile,
@@ -147,14 +148,30 @@ export const createBookingForWeb = async (req: any, res: Response) => {
     // Logged-in person (can be employee or user)
     const loggedInId = req.userId;
 
-    if (req.role === ROLES.DRIVER) {
-      return res.status(403).json({ message: "Not able to authorize" });
+    if (req.role === ROLES.DRIVER || (req as any).isCustomer) {
+      return res.status(403).json({ success: false, message: "Not able to authorize" });
     }
 
+    const effectiveUserId = userId || loggedInId;
+
     // Check user active/inactive
-    const user = await User.findOne({ where: { userId: userId } });
-    if (user?.status === USER_STATUS.INACTIVE) {
-      return res.status(403).json({ message: "User not active" });
+    const user = await User.findOne({ where: { userId: effectiveUserId } });
+    if (!user || user.isDeleted) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    if (user.status === USER_STATUS.INACTIVE) {
+      return res.status(403).json({ success: false, message: "User not active" });
+    }
+
+    // Server-side isolation for corporate portal users: reject client-side companyId/tenantId spoofing
+    const tokenCompanyId = (req as any).companyId;
+    if (req.role === ROLES.USER) {
+      if (tokenCompanyId && user.companyId && String(user.companyId) !== String(tokenCompanyId)) {
+        return res.status(403).json({ success: false, message: "Cross-company booking is not allowed" });
+      }
+      if (req.body.companyId && String(req.body.companyId) !== String(user.companyId || tokenCompanyId || '')) {
+        return res.status(403).json({ success: false, message: "Company ID mismatch: client-side companyId spoofing rejected" });
+      }
     }
 
     // ✅ Fix: Decide who created this booking
@@ -184,7 +201,10 @@ export const createBookingForWeb = async (req: any, res: Response) => {
 
     
     const ctx = getTenantContext();
-    const tenantId = ctx?.tenantId || user?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
+    const tenantId = ctx?.tenantId || company?.tenantId || user?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
+    if (req.role === ROLES.USER && req.body.tenantId && String(req.body.tenantId) !== String(tenantId)) {
+      return res.status(403).json({ success: false, message: "Tenant ID mismatch: client-side tenant spoofing rejected" });
+    }
 
     // ✅ Create booking properly
     const booking = await Booking.create({
@@ -339,7 +359,7 @@ for (const email of managerEmails) {
           console.log("in if  ",pickupMoment?.isAfter(now));
           if(needEmail && company?.managerApproval === false)
           {
-            await sendBookingEmailToUser(booking, userId);
+            await sendBookingEmailToUser(booking, effectiveUserId);
     //             try {
     //   const user = await User.findByPk(userId);
     //   const bookingDateTime = new Date(bookingDate);
@@ -605,6 +625,7 @@ if (managerEmail && managerEmail.trim() !== "") {
   //   }
   // }
   // generate token once
+  
 const token = crypto.randomBytes(32).toString("hex");
 
 // save token once
@@ -1863,16 +1884,41 @@ export const addTax = async (req: any, res: Response) => {
     if (req.role === ROLES.USER) {
       return res.status(403).json({ message: 'Not Authorized' });
     }
-    const ctx = getTenantContext();
-    const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
-
-    const existing = await Tax.findOne({ where: { taxName, tenantId } });
-
-    if (existing) {
-      return res.status(400).json({ message: 'Tax already registered' });
+    const cleanTaxName = String(taxName || '').trim();
+    const numericPercent = Number(taxPercent);
+    if (!cleanTaxName) {
+      return res.status(400).json({ message: 'Tax name is required' });
+    }
+    if (!Number.isFinite(numericPercent) || numericPercent < 0 || numericPercent > 100) {
+      return res.status(400).json({ message: 'Tax percent must be between 0 and 100' });
     }
 
-    const tax = await Tax.create({ taxName, taxPercent, isActive, tenantId });
+    const ctx = getTenantContext();
+    const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
+    const tenantCondition = buildTaxTenantCondition(tenantId);
+
+    const existing = await Tax.findOne({
+      where: {
+        ...tenantCondition,
+        [Op.and]: [
+          Sequelize.where(
+            Sequelize.fn('LOWER', Sequelize.fn('TRIM', Sequelize.col('taxName'))),
+            cleanTaxName.toLowerCase()
+          ),
+        ],
+      },
+    });
+
+    if (existing) {
+      return res.status(400).json({ message: 'Tax already registered for this fleet' });
+    }
+
+    const tax = await Tax.create({
+      taxName: cleanTaxName,
+      taxPercent: numericPercent,
+      isActive: Boolean(isActive),
+      tenantId,
+    });
     res.status(201).json({ message: 'Registered successfully', tax });
 
   } catch (err: any) {
@@ -1884,15 +1930,7 @@ export const addTax = async (req: any, res: Response) => {
 
 export const taxList = async (req: any, res: Response) => {
   try {
-    const ctx = getTenantContext();
-    const tenantId = ctx?.tenantId || (req as any).tenantId || ROOT_TENANT_ID;
-    const isPlatformAdmin = ctx?.isPlatformSuperAdmin;
-
-    const tenantCondition = isPlatformAdmin && !req.headers['x-tenant-id']
-      ? {}
-      : tenantId === ROOT_TENANT_ID
-        ? { [Op.or]: [{ tenantId: ROOT_TENANT_ID }, { tenantId: null }] }
-        : { tenantId };
+    const tenantCondition = getAuthorizedTaxFilterFromRequest(req);
 
     const taxes = await Tax.findAll({
       where: tenantCondition,
@@ -1928,8 +1966,38 @@ export const editTax = async (req: any, res: Response) => {
     }
     assertTenantOwnership(tax, 'Tax');
 
-    tax.taxName = taxName ?? tax.taxName;
-    tax.taxPercent = taxPercent ?? tax.taxPercent;
+    if (taxName !== undefined) {
+      const cleanTaxName = String(taxName).trim();
+      if (!cleanTaxName) {
+        return res.status(400).json({ message: 'Tax name cannot be empty' });
+      }
+      const ownerTenantId = (tax as any).tenantId || ROOT_TENANT_ID;
+      const duplicate = await Tax.findOne({
+        where: {
+          ...buildTaxTenantCondition(ownerTenantId),
+          taxId: { [Op.ne]: taxId },
+          [Op.and]: [
+            Sequelize.where(
+              Sequelize.fn('LOWER', Sequelize.fn('TRIM', Sequelize.col('taxName'))),
+              cleanTaxName.toLowerCase()
+            ),
+          ],
+        },
+      });
+      if (duplicate) {
+        return res.status(400).json({ message: 'Tax already registered for this fleet' });
+      }
+      tax.taxName = cleanTaxName;
+    }
+
+    if (taxPercent !== undefined) {
+      const numericPercent = Number(taxPercent);
+      if (!Number.isFinite(numericPercent) || numericPercent < 0 || numericPercent > 100) {
+        return res.status(400).json({ message: 'Tax percent must be between 0 and 100' });
+      }
+      tax.taxPercent = numericPercent as any;
+    }
+
     tax.isActive = isActive ?? tax.isActive;
 
     await tax.save();
@@ -2096,13 +2164,20 @@ console.log("cancel needEmail:", needEmail);
             console.log("userdetails email send ",userDetail?.username);
             // 🔹 Send email to USER
             if (userDetail?.email && orderConfirmConf) {
+              const pickupLabel =
+                bookingDetails?.pickupArea ||
+                bookingDetails?.pickupAirport ||
+                bookingDetails?.pickupStation ||
+                bookingDetails?.pickupPoint ||
+                "";
               await sendEmailFromTemplate(orderConfirmConf.emailCode, {
+                ...(bookingDetails?.tenantId ? { tenantId: String(bookingDetails.tenantId) } : {}),
                 UserName: userDetail?.username ?? "",
                 UserEmail: userDetail?.email ?? "",
                 OrderNumber: bookingDetails?.bookingCode ?? "",
                    CabAssignedMinutes: "20",
                 BookingDetails: `
-                  Pickup: ${bookingDetails?.pickupPoint ?? ""}, ${bookingDetails?.pickupCity ?? ""}<br/>
+                  Pickup: ${pickupLabel}${bookingDetails?.pickupCity ? `, ${bookingDetails.pickupCity}` : ""}<br/>
                    Drop:  ${bookingDetails?.dropPoint ?? ""}<br/>
                 `,
                 // DriverDetails: `
@@ -2575,7 +2650,8 @@ async function sendEmailForDanManagerFromMob(booking: any, managerEmail?: string
 
       // email send
     await sendEmailFromTemplate(template.emailCode, {
-       UserName: managerName || "Manager",
+      tenantId: booking.tenantId,
+      UserName: managerName || "Manager",
         UserEmail: managerEmail,
       BookingNumber: booking.bookingCode,
 
@@ -2649,7 +2725,8 @@ async function sendEmailForDanManager(booking: any, managerEmail?: string, manag
 
       // email send
     await sendEmailFromTemplate(template.emailCode, {
-       UserName: managerName || "Manager",
+      tenantId: booking.tenantId,
+      UserName: managerName || "Manager",
         UserEmail: managerEmail,
       BookingNumber: booking.bookingCode,
 
@@ -2852,6 +2929,7 @@ export const rejectBookingByManager = async (req: any, res: Response) => {
         console.log("Email template not found");
       } else {
     await sendEmailFromTemplate(template.emailCode, {
+       tenantId: booking.tenantId,
        UserName:  bookingUser?.username || "",
         UserEmail: bookingUser?.email || "",
       BookingNumber: booking.bookingCode,
@@ -2942,6 +3020,7 @@ if (Number(booking.bookingStatus) === STATUS.PENDING) {
     if (!orderConfirmConf) return;
 
     await sendEmailFromTemplate(orderConfirmConf.emailCode, {
+       tenantId: booking.tenantId,
        UserName: "Manager",
         UserEmail: booking.managerEmail,
       OrderNumber: booking.bookingCode,
@@ -2972,6 +3051,12 @@ async function sendBookingEmailToUser(booking: any, userId: string) {
     const bookingDateTime = new Date(booking.bookingDate);
     const formattedBookingDate = formatDateTime(bookingDateTime);
     const cabAssignedMinutes = "20";
+    const pickupLabel =
+      booking.pickupArea ||
+      booking.pickupAirport ||
+      booking.pickupStation ||
+      booking.pickupPoint ||
+      "";
 
     const emailConfigs = await fetchAllEmailConfs();
     const orderConfirmConf = emailConfigs.find(
@@ -2981,12 +3066,13 @@ async function sendBookingEmailToUser(booking: any, userId: string) {
     if (!orderConfirmConf) return;
 
     await sendEmailFromTemplate(orderConfirmConf.emailCode, {
+      tenantId: booking.tenantId,
       UserName: user.username || "",
       UserEmail: user.email,
       OrderNumber: booking.bookingCode,
       BookingDetails: `
-        Pickup: ${booking.pickupArea}, ${booking.pickupCity}<br/>
-        Drop: ${booking.dropPoint}<br/>
+        Pickup: ${pickupLabel}${booking.pickupCity ? `, ${booking.pickupCity}` : ""}<br/>
+        Drop: ${booking.dropPoint || ""}<br/>
         Pickup Date: ${formattedBookingDate}<br/>
       `,
       CabAssignedMinutes: cabAssignedMinutes,
@@ -3007,6 +3093,12 @@ async function sendBookingEmailToUserAuto(booking: any, userId: string) {
     const bookingDateTime = new Date(booking.bookingDate);
     const formattedBookingDate = formatDateTime(bookingDateTime);
     const cabAssignedMinutes = "20";
+    const pickupLabel =
+      booking.pickupArea ||
+      booking.pickupAirport ||
+      booking.pickupStation ||
+      booking.pickupPoint ||
+      "";
 
     const emailConfigs = await fetchAllEmailConfs();
     const orderConfirmConf = emailConfigs.find(
@@ -3016,12 +3108,13 @@ async function sendBookingEmailToUserAuto(booking: any, userId: string) {
     if (!orderConfirmConf) return;
 
     await sendEmailFromTemplate(orderConfirmConf.emailCode, {
+      tenantId: booking.tenantId,
       UserName: user.username || "",
       UserEmail: user.email,
       OrderNumber: booking.bookingCode,
       BookingDetails: `
-        Pickup: ${booking.pickupArea}, ${booking.pickupCity}<br/>
-        Drop: ${booking.dropPoint}<br/>
+        Pickup: ${pickupLabel}${booking.pickupCity ? `, ${booking.pickupCity}` : ""}<br/>
+        Drop: ${booking.dropPoint || ""}<br/>
         Pickup Date: ${formattedBookingDate}<br/>
       `,
       CabAssignedMinutes: cabAssignedMinutes,

@@ -1,0 +1,51 @@
+{
+  "createdAt": "2026-12-07T07:34:57.913Z",
+  "database": "demodb",
+  "tables": {
+    "tenants": {
+      "count": 45,
+      "file": "tenants.json",
+      "bytes": 58660
+    },
+    "tenant_registration_requests": {
+      "count": 37,
+      "file": "tenant_registration_requests.json",
+      "bytes": 48928
+    },
+    "tenant_subscriptions": {
+      "count": 42,
+      "file": "tenant_subscriptions.json",
+      "bytes": 38598
+    },
+    "tenant_activation_tokens": {
+      "count": 25,
+      "file": "tenant_activation_tokens.json",
+      "bytes": 12055
+    },
+    "tenant_initial_allowance": {
+      "count": 0,
+      "file": "tenant_initial_allowance.json",
+      "bytes": 2
+    },
+    "tenant_usage_meters": {
+      "count": 0,
+      "file": "tenant_usage_meters.json",
+      "bytes": 2
+    },
+    "tenant_sms_configs": {
+      "count": 1,
+      "file": "tenant_sms_configs.json",
+      "bytes": 629
+    },
+    "subscription_invoices": {
+      "count": 2,
+      "file": "subscription_invoices.json",
+      "bytes": 3036
+    },
+    "trial_extension_requests": {
+      "count": 1,
+      "file": "trial_extension_requests.json",
+      "bytes": 675
+    }
+  }
+}

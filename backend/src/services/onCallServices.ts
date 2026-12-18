@@ -16,6 +16,7 @@ import { InvoiceSequence } from '../models/invoice_sequence';
 import { Sequelize } from 'sequelize';
 import { assertTenantOwnership, isTenantError } from '../utils/tenantGuard';
 import { getTenantContext, ROOT_TENANT_ID } from '../context/tenantContext';
+import { assertTaxesBelongToTenant, buildTaxTenantCondition } from '../utils/taxScope';
 import { getFleetDocumentBranding } from './fleetBrandingService';
 // export const createOncallInvoice = async (
 //   req: Request,
@@ -818,6 +819,25 @@ export const createOncallInvoice = async (req: Request, res: Response) => {
     }
     assertTenantOwnership(company);
 
+    const companyTenantId = (company as any).tenantId || getTenantContext()?.tenantId || ROOT_TENANT_ID;
+
+    // Validate all submitted trip sheet taxIds belong strictly to this fleet
+    const submittedTaxIds: string[] = [];
+    for (const ts of tripSheets) {
+      if (!ts?.taxes) continue;
+      try {
+        const parsedTaxes = typeof ts.taxes === 'string' ? JSON.parse(ts.taxes) : ts.taxes;
+        if (Array.isArray(parsedTaxes)) {
+          parsedTaxes.forEach((t: any) => {
+            if (t?.taxId) submittedTaxIds.push(String(t.taxId));
+          });
+        }
+      } catch {}
+    }
+    if (submittedTaxIds.length > 0) {
+      await assertTaxesBelongToTenant(submittedTaxIds, companyTenantId);
+    }
+
     const companyName =
       company?.companyName || '';
 
@@ -930,24 +950,29 @@ export const createOncallInvoice = async (req: Request, res: Response) => {
       JSON.stringify(fullInvoice, null, 2)
     );
 
+    const taxTenantFilter = buildTaxTenantCondition(companyTenantId);
+
     const cgstTax = await Tax.findOne({
       where: {
         taxName: 'CGST',
-        isActive: true
+        isActive: true,
+        ...taxTenantFilter,
       }
     });
 
     const sgstTax = await Tax.findOne({
       where: {
         taxName: 'SGST',
-        isActive: true
+        isActive: true,
+        ...taxTenantFilter,
       }
     });
 
     const igstTax = await Tax.findOne({
       where: {
         taxName: 'IGST',
-        isActive: true
+        isActive: true,
+        ...taxTenantFilter,
       }
     });
     console.log("CGST TAX => ", cgstTax?.taxPercent);

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { User } from '../models/user';
 
 export interface AuthenticatedRequest extends Request {
   userId?: any;
@@ -10,7 +11,7 @@ export interface AuthenticatedRequest extends Request {
   email?: string;
 }
 
-export const authMiddleware = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+export const authMiddleware = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   let token: string | undefined;
 
   if (req.headers.authorization?.startsWith('Bearer')) {
@@ -54,6 +55,39 @@ export const authMiddleware = (req: AuthenticatedRequest, res: Response, next: N
     req.tenantId = decoded.tenantId;
     req.companyId = decoded.companyId;
     req.email = decoded.email;
+
+    // Strict portal boundary: public mobile passenger tokens must never access corporate or admin endpoints
+    if (String(req.role || '').toLowerCase() === 'customer' || decoded.type === 'MOBILE_PASSENGER') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Public customer tokens cannot access corporate or administrative endpoints.',
+      });
+    }
+
+    // Enforce server-side session invalidation for corporate users after password reset
+    const roleLower = String(req.role || '').toLowerCase();
+    const isAdminRole = ['superadmin', 'fleet_admin', 'admin', 'driver', 'demo'].includes(roleLower);
+    if (!isAdminRole && req.userId) {
+      const dbUser = await User.findByPk(String(req.userId), {
+        attributes: ['userId', 'tokenVersion', 'status', 'isDeleted'],
+      });
+      if (dbUser) {
+        if (dbUser.isDeleted || String(dbUser.status || '').toLowerCase() === 'inactive') {
+          return res.status(401).json({
+            success: false,
+            message: 'Account is inactive. Please sign in again.',
+          });
+        }
+        const currentVersion = Number((dbUser as any).tokenVersion || 0);
+        const tokenVersion = decoded.tokenVersion !== undefined ? Number(decoded.tokenVersion) : 0;
+        if (currentVersion > tokenVersion) {
+          return res.status(401).json({
+            success: false,
+            message: 'Session invalidated after password update. Please log in again.',
+          });
+        }
+      }
+    }
 
     next();
   } catch (err) {

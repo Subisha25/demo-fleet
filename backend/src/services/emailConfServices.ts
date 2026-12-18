@@ -610,6 +610,211 @@ export const sendEmailFromTemplate = async (
   }
 };
 
+export interface CompanyPasswordResetOtpEmailInput {
+  to: string;
+  recipientName?: string;
+  otp: string;
+  expiryMinutes: number;
+  companyName?: string;
+  tenantId?: string;
+}
+
+const escapeHtml = (raw: string): string =>
+  String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+/**
+ * Send CABZ-branded Company Account Password Reset OTP email reusing the
+ * existing centralized SMTP configuration and NotificationLog audit pipeline.
+ */
+export const sendCompanyPasswordResetOtpEmail = async (
+  input: CompanyPasswordResetOtpEmailInput
+) => {
+  const recipient = String(input.to || '').trim().toLowerCase();
+  if (!recipient || !recipient.includes('@')) {
+    throw new Error('Invalid recipient email for password reset OTP.');
+  }
+
+  const smtpConfig = await getSmtpConfig();
+  if (!smtpConfig) {
+    throw new Error('SMTP configuration incomplete (server, user, or password missing)');
+  }
+
+  const tenantId = input.tenantId || ROOT_TENANT_ID;
+  let fleetName = 'CABZ';
+  let supportEmail = smtpConfig.user;
+  try {
+    const branding = await getFleetDocumentBranding(tenantId);
+    if (branding?.fleetName) fleetName = branding.fleetName;
+    if (branding?.contactEmail && !branding.contactEmail.toLowerCase().includes('gracecabs.com')) {
+      supportEmail = branding.contactEmail;
+    }
+  } catch {
+    // Non-fatal fallback to CABZ defaults
+  }
+
+  const safeName = escapeHtml(input.recipientName || 'Corporate User');
+  const safeCompany = escapeHtml(input.companyName || fleetName || 'CABZ Corporate Portal');
+  const safeOtp = escapeHtml(input.otp);
+  const expiryMinutes = Math.max(1, Number(input.expiryMinutes) || 5);
+  const safeSupportEmail = escapeHtml(supportEmail);
+
+  const subject = `CABZ Corporate Password Reset OTP (Valid for ${expiryMinutes} mins)`;
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0F101A;font-family:Arial,Helvetica,sans-serif;color:#E5E7EB;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;background-color:#0F101A;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#181828;border:1px solid #2D2D46;border-radius:14px;overflow:hidden;">
+          <tr>
+            <td style="padding:22px 24px;background:linear-gradient(135deg,#4F46E5,#7C3AED);color:#FFFFFF;">
+              <div style="font-size:22px;font-weight:800;letter-spacing:1px;">CABZ</div>
+              <div style="font-size:12px;color:#E9D5FF;margin-top:4px;">Corporate Mobility &bull; Account Security</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;">
+              <p style="margin:0 0 12px;font-size:15px;color:#FFFFFF;">Hello ${safeName},</p>
+              <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#C4C2D8;">
+                We received a request to reset the password for your CABZ Corporate Portal account (${safeCompany}). Use the one-time verification code below to continue:
+              </p>
+              <div style="margin:20px 0;padding:18px;background-color:#222238;border:1px solid #5B3DF5;border-radius:10px;text-align:center;">
+                <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#A78BFA;margin-bottom:6px;">Password Reset OTP</div>
+                <div style="font-size:30px;font-weight:800;letter-spacing:8px;color:#FFFFFF;font-family:'Courier New',monospace;">${safeOtp}</div>
+                <div style="font-size:12px;color:#FBBF24;margin-top:8px;">Expires in ${expiryMinutes} minutes (single use only)</div>
+              </div>
+              <div style="margin:16px 0;padding:12px 14px;background-color:#2B1922;border:1px solid #7F1D1D;border-radius:8px;font-size:12px;line-height:1.5;color:#FCA5A5;">
+                <strong>Security Warning:</strong> Never share this OTP with anyone, including CABZ staff or support representatives. If you did not request a password reset, you can safely ignore this email and keep your current password.
+              </div>
+              <p style="margin:18px 0 0;font-size:12px;line-height:1.5;color:#9CA3AF;">
+                Need help? Contact ${safeSupportEmail}<br/>
+                &mdash; CABZ Corporate Support Team
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const normalizeToCRLF = (s: any) =>
+    String(s ?? '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .replace(/\n/g, '\r\n');
+
+  const mailOptions = {
+    from: normalizeToCRLF(`CABZ Security <${smtpConfig.user}>`),
+    to: recipient,
+    subject: normalizeToCRLF(subject),
+    html: normalizeToCRLF(html),
+    replyTo: smtpConfig.user,
+  };
+
+  const isMockMode = isEmailMockMode() || isTestOrSyntheticRecipient(recipient);
+  if (isMockMode) {
+    const mockMessageId = `mock_cabz_pwd_otp_${Date.now()}`;
+    console.log(
+      `[EmailConfServices: MOCK MODE] Template: COMPANY_FORGOT_PASSWORD_OTP | Recipient: ${maskEmail(recipient)} | Status: MOCK`
+    );
+    try {
+      await NotificationLog.create({
+        channel: 'EMAIL',
+        recipient,
+        tenantId,
+        templateCode: 'COMPANY_FORGOT_PASSWORD_OTP',
+        referenceEntity: 'COMPANY_PASSWORD_RESET',
+        referenceId: '',
+        providerStatus: 'MOCK',
+        providerMessageId: mockMessageId,
+        errorDetails: null,
+        retryCount: 0,
+        maxRetries: 3,
+        metadata: { subject, tenantId, expiryMinutes },
+      });
+    } catch {}
+    return {
+      sent: true,
+      accepted: [recipient],
+      rejected: [] as string[],
+      messageId: mockMessageId,
+      providerStatus: 'MOCK' as const,
+      response: '250 Mock email accepted in test mode',
+      subject,
+      html,
+    };
+  }
+
+  const transporter = createSmtpTransporter(smtpConfig);
+  console.log(`[EMAIL] Mode: REAL SMTP | Template: COMPANY_FORGOT_PASSWORD_OTP | Recipient: ${maskEmail(recipient)}`);
+  try {
+    const info: SentMessageInfo = await transporter.sendMail(mailOptions);
+    const isRejected =
+      Array.isArray(info.rejected) &&
+      info.rejected.some((r: any) => String(r).toLowerCase().includes(recipient));
+    if (isRejected) {
+      throw new Error(`Email delivery rejected by SMTP provider for ${maskEmail(recipient)}`);
+    }
+    try {
+      await NotificationLog.create({
+        channel: 'EMAIL',
+        recipient,
+        tenantId,
+        templateCode: 'COMPANY_FORGOT_PASSWORD_OTP',
+        referenceEntity: 'COMPANY_PASSWORD_RESET',
+        referenceId: '',
+        providerStatus: 'SENT',
+        providerMessageId: info.messageId || null,
+        errorDetails: null,
+        retryCount: 0,
+        maxRetries: 3,
+        metadata: { subject, accepted: info.accepted, tenantId, expiryMinutes },
+      });
+    } catch {}
+    return {
+      sent: true,
+      accepted: info.accepted,
+      rejected: info.rejected || [],
+      messageId: info.messageId,
+      providerStatus: 'SENT' as const,
+      response: info.response,
+      subject,
+      html,
+    };
+  } catch (err: any) {
+    console.error('[EMAIL] Company password reset OTP send failed:', err?.message || err);
+    try {
+      await NotificationLog.create({
+        channel: 'EMAIL',
+        recipient,
+        tenantId,
+        templateCode: 'COMPANY_FORGOT_PASSWORD_OTP',
+        referenceEntity: 'COMPANY_PASSWORD_RESET',
+        referenceId: '',
+        providerStatus: 'FAILED',
+        providerMessageId: null,
+        errorDetails: err?.message || 'Email send failed',
+        retryCount: 0,
+        maxRetries: 3,
+        metadata: { subject, tenantId, expiryMinutes },
+      });
+    } catch {}
+    throw err;
+  }
+};
+
 
 export const createEmailConf = async (req: any, res: Response) => {
   try {

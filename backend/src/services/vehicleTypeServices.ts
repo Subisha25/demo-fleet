@@ -225,7 +225,7 @@ export const getAllVehicleTypes = async (req: Request, res: Response) => {
     let whereClause: any = status === "1" ? { isDeleted: true } : { isDeleted: false };
     whereClause = { ...whereClause, ...getVehicleTypeTenantCondition(req) };
 
-    const vehicleTypes = await VehicleType.unscoped().findAll({
+    let vehicleTypes = await VehicleType.unscoped().findAll({
       where: whereClause,
       include: [
         {
@@ -240,6 +240,31 @@ export const getAllVehicleTypes = async (req: Request, res: Response) => {
         },
       ],
     });
+
+    // If a tenant reuses shared platform vehicleTypeIds via its own fleet vehicles, resolve those referenced types safely
+    if (vehicleTypes.length === 0 && status !== "1") {
+      const tenantCondition = getVehicleTypeTenantCondition(req);
+      const tenantVehicles = await Vehicle.unscoped().findAll({
+        where: { isDeleted: false, ...tenantCondition },
+        attributes: ["vehicleTypeId"],
+      });
+      const typeIds = [
+        ...new Set(tenantVehicles.map((v: any) => v.vehicleTypeId).filter(Boolean)),
+      ];
+      if (typeIds.length > 0) {
+        vehicleTypes = await VehicleType.unscoped().findAll({
+          where: { vehicleTypeId: { [Op.in]: typeIds }, isDeleted: false },
+          include: [
+            {
+              model: Vehicle,
+              as: "vehicle",
+              required: false,
+              where: { isDeleted: false, ...tenantCondition },
+            },
+          ],
+        });
+      }
+    }
 
     res.status(200).json({
       message: "Vehicle types fetched successfully",

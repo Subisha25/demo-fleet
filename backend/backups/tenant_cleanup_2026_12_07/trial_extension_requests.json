@@ -1,0 +1,19 @@
+[
+  {
+    "requestId": "d4b0d467-00fd-430e-927a-5b60f1e556b7",
+    "tenantId": "ec8cf611-5471-41b5-9ca0-2f0396bec6de",
+    "requestedDays": 2,
+    "approvedDays": 2,
+    "reason": "Requesting 2 additional days to test client billing integration",
+    "status": "APPROVED",
+    "requestedAt": "2026-11-27T05:54:37.000Z",
+    "reviewedBy": "SuperAdmin",
+    "reviewedAt": "2026-11-27T05:54:37.000Z",
+    "previousExpiry": "2026-12-04T05:54:33.000Z",
+    "newExpiry": "2026-12-06T05:54:33.000Z",
+    "extensionType": "REQUEST_APPROVED",
+    "adminNotes": "Approved for billing test",
+    "createdAt": "2026-11-27T05:54:37.000Z",
+    "updatedAt": "2026-11-27T05:54:37.000Z"
+  }
+]

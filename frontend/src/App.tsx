@@ -413,6 +413,9 @@ const Layout = () => {
         isOpen={lockModalOpen}
         lockReason={lockModalDetail.lockReason}
         subscriptionStatus={lockModalDetail.subscriptionStatus}
+        tenantName={lockModalDetail.tenantName}
+        policyMinDays={lockModalDetail.policyMinDays}
+        policyMaxDays={lockModalDetail.policyMaxDays}
         planTier={lockModalDetail.planTier}
         billingCycle={lockModalDetail.billingCycle}
         payableAmount={lockModalDetail.payableAmount}
@@ -439,7 +442,7 @@ const Layout = () => {
       />
       <main
         className={`flex-1 bg-gray-100 p-2 overflow-auto ${
-          role !== "manager" ? "ml-74" : ""
+          role !== "manager" ? "lg:ml-74" : ""
         }`}
       >
         {isDemoView && !isPublicOrAuthPage(window.location.pathname) && (

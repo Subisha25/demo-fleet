@@ -1,0 +1,19 @@
+[
+  {
+    "configId": "51d6c203-422d-48d6-b071-b2e1a34ee9af",
+    "tenantId": "e7b8a1c0-0000-0000-0000-000000000001",
+    "provider": "2FACTOR",
+    "encryptedApiKey": "4xM1V5lENQl8bFp7:t/xskvSoQ0XpV727c+U0Ng==:00u/0Y8aD4sQG/qcMl9kOZhrwasKWR72JBaTCLQUKE+buE2c",
+    "apiKeyMasked": "••••••••••••6042",
+    "senderId": "GRCCAB",
+    "templateMappings": null,
+    "otpRoute": "OTP1",
+    "status": "ACTIVE",
+    "lastVerifiedAt": null,
+    "lastVerificationResult": null,
+    "isVerified": 1,
+    "isEnabled": 1,
+    "createdAt": "2026-11-26T01:06:09.000Z",
+    "updatedAt": "2026-11-26T01:06:09.000Z"
+  }
+]

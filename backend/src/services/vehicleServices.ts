@@ -17,6 +17,7 @@ import { Invoice } from '../models/invoice';
 import { ClosePending } from '../models/closepending';
 import { assertTenantOwnership, isTenantError } from '../utils/tenantGuard';
 import { getTenantContext, ROOT_TENANT_ID } from '../context/tenantContext';
+import { buildTaxTenantCondition } from '../utils/taxScope';
 
 
 // GET All Vehicles
@@ -748,7 +749,33 @@ if (isMonthly) {
 }
 
 
-      /* ✅ LOCAL CITY (dynamic) */
+      /* ✅ LOCAL CITY (supports both dynamic object and array-format packages in demodb) */
+      if (Array.isArray(parsed)) {
+        const packagesArr = parsed.map((item: any, idx: number) => ({
+          packageId: item?.packageId || `pkg-${idx + 1}`,
+          title: item?.packageName || item?.title || `Package ${idx + 1}`,
+          hours: Number(item?.hours ?? 0),
+          km: Number(item?.kms ?? item?.km ?? 0),
+          amount: Number(item?.amount ?? 0),
+          extraKmRate: Number(item?.extraKmRate ?? item?.extraKm ?? 0),
+          extraHourRate: Number(item?.extraHourRate ?? item?.extraHour ?? 0),
+        }));
+
+        const firstItem = parsed[0] || {};
+        return {
+          packageDataId: pkg.packageDataId,
+          packageType: pkg.packageType,
+          companyId: pkg.companyId,
+          vehicleType: vehicleType.vehicleType,
+          localCity: {
+            packageDefinitions: {},
+            packages: packagesArr,
+            extraKm: Number(firstItem?.extraKmRate ?? firstItem?.extraKm ?? 0),
+            extraHour: Number(firstItem?.extraHourRate ?? firstItem?.extraHour ?? 0),
+          },
+        };
+      }
+
       const defs = parsed.packageDefinitions || {};
       const pkgKeys = getSortedPackageKeys(defs);
 
@@ -781,16 +808,20 @@ if (isMonthly) {
       };
     });
 
-    // taxes (same as before)
+    // Fleet-isolated taxes for the company's owning fleet
     let taxDetails = null;
     const company = await Company.findOne({ where: { companyId } });
+    if (company && getTenantContext()?.tenantId) {
+      assertTenantOwnership(company, 'Company');
+    }
     if (
       company?.allowTax &&
       (String(company.allowTax).toLowerCase() === "yes" ||
         String(company.allowTax) === "true")
     ) {
+      const taxTenantId = (company as any).tenantId || getTenantContext()?.tenantId || ROOT_TENANT_ID;
       taxDetails = await Tax.findAll({
-        where: { isActive: true },
+        where: { isActive: true, ...buildTaxTenantCondition(taxTenantId) },
         attributes: ["taxId", "taxName", "taxPercent"],
       });
     }
@@ -802,6 +833,9 @@ if (isMonthly) {
       tax: taxDetails,
     });
   } catch (error: any) {
+    if (isTenantError(error)) {
+      return res.status(403).json({ success: false, message: error.message });
+    }
     console.error("Error fetching packages:", error);
     return res.status(500).json({
       success: false,

@@ -1,3 +1,9 @@
+import { Op, Sequelize, Transaction } from 'sequelize';
+import { Tenant } from '../models/tenant';
+import { TenantRegistrationRequest } from '../models/tenantRegistrationRequest';
+import { User } from '../models/user';
+import { Employee } from '../models/employee';
+
 /**
  * Centralized Advanced Phone and Email Validation Utility for FleetFlow SaaS
  * Strictly validates mobile numbers and email addresses to protect telecom gateways,
@@ -403,7 +409,9 @@ export function handleDatabaseError(
       specificMsg = 'This phone number is already registered.';
       field = 'phone';
     } else if (lowerField.includes('email')) {
-      specificMsg = 'This email address is already registered.';
+      specificMsg = errorMsg.toLowerCase().includes('uq_user_email')
+        ? 'This email is already in use.'
+        : 'This email address is already registered.';
       field = 'email';
     } else if (lowerField.includes('gst') || lowerField.includes('gstin')) {
       specificMsg = 'This GST number is already registered.';
@@ -456,5 +464,95 @@ export function handleDatabaseError(
     success: false,
     message: fallbackMessage,
   });
+}
+
+const normalizedEmailWhere = (colName: string, normalizedEmail: string) =>
+  Sequelize.where(
+    Sequelize.fn('LOWER', Sequelize.fn('TRIM', Sequelize.col(colName))),
+    normalizedEmail
+  );
+
+/**
+ * Checks normalized fleet email uniqueness across all active tenant and operator identity tables.
+ */
+export async function checkFleetEmailConflict(
+  rawEmail: string,
+  transaction?: Transaction
+): Promise<{ conflict: boolean; sourceTable?: string; message?: string }> {
+  const normalized = String(rawEmail || '').trim().toLowerCase();
+  if (!normalized) return { conflict: false };
+
+  const [existingPendingOrApprovedReq, existingTenant, existingEmp, existingUser] = await Promise.all([
+    TenantRegistrationRequest.findOne({
+      where: {
+        status: { [Op.in]: ['PENDING', 'APPROVED'] },
+        [Op.and]: [normalizedEmailWhere('contactEmail', normalized)],
+      },
+      attributes: ['requestId'],
+      transaction,
+    }),
+    Tenant.findOne({
+      where: normalizedEmailWhere('contactEmail', normalized),
+      attributes: ['tenantId'],
+      transaction,
+    }),
+    Employee.findOne({
+      where: normalizedEmailWhere('email', normalized),
+      attributes: ['employeeId'],
+      transaction,
+    }),
+    User.findOne({
+      where: normalizedEmailWhere('email', normalized),
+      attributes: ['userId'],
+      transaction,
+    }),
+  ]);
+
+  if (existingPendingOrApprovedReq || existingTenant || existingEmp || existingUser) {
+    return {
+      conflict: true,
+      sourceTable: existingTenant
+        ? 'tenants'
+        : existingPendingOrApprovedReq
+        ? 'tenant_registration_requests'
+        : existingEmp
+        ? 'employee'
+        : 'user',
+      message: 'This email address is already registered.',
+    };
+  }
+
+  return { conflict: false };
+}
+
+/**
+ * Checks normalized user email uniqueness across corporate user and employee identity tables.
+ */
+export async function checkUserEmailConflict(
+  rawEmail: string,
+  excludeUserId?: string,
+  transaction?: Transaction
+): Promise<{ conflict: boolean; sourceTable?: string; message?: string }> {
+  const normalized = String(rawEmail || '').trim().toLowerCase();
+  if (!normalized) return { conflict: false };
+
+  const userWhere: any = excludeUserId
+    ? { [Op.and]: [normalizedEmailWhere('email', normalized), { userId: { [Op.ne]: excludeUserId } }] }
+    : normalizedEmailWhere('email', normalized);
+
+  const [existingUser, existingEmp] = await Promise.all([
+    User.findOne({ where: userWhere, attributes: ['userId'], transaction }),
+    Employee.findOne({ where: normalizedEmailWhere('email', normalized), attributes: ['employeeId'], transaction }),
+  ]);
+
+  if (existingUser || existingEmp) {
+    return {
+      conflict: true,
+      sourceTable: existingUser ? 'user' : 'employee',
+      message: 'This email is already in use.',
+    };
+  }
+
+  return { conflict: false };
 }
 

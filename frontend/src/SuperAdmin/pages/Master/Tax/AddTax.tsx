@@ -79,7 +79,7 @@ export default function AddMasterTax() {
       }
       if (error.response?.status === 400 && error.response?.data?.message) {
         if (error.response.data.message.toLowerCase().includes("already")) {
-          showToast('This Tax Name already exists in the system.', 'warn');
+          showToast('This Tax Name already exists for your fleet.', 'warn');
         } else {
           showToast(error.response.data.message, 'error');
         }

@@ -1,11 +1,191 @@
 import { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { Op } from 'sequelize';
+import sequelize from '../config/dbConfig';
+import config from '../config/config';
 import { Tenant } from '../models/tenant';
 import { TenantSubscription } from '../models/tenantSubscription';
+import { SubscriptionInvoice } from '../models/subscriptionInvoice';
 import { TrialExtensionRequest } from '../models/trialExtensionRequest';
 import { getTenantContext, ROOT_TENANT_ID } from '../context/tenantContext';
 import { sendNotification, getSuperAdminEmail } from './notificationService';
+
+const getTrialExtensionPolicy = () => ({
+  minDays: config.trial?.extensionMinDays || 1,
+  maxDays: config.trial?.extensionMaxDays || 60,
+  defaultDays: config.trial?.defaultRequestDays || 7,
+  maxExtensionCycles: config.trial?.maxExtensionCycles || 2,
+});
+
+export type TrialExtensionUiStatus =
+  | 'NONE'
+  | 'PENDING'
+  | 'REJECTED'
+  | 'APPROVED'
+  | 'EXTENDED_EXPIRED';
+
+export interface TrialExtensionCycleEvaluation {
+  extensionUiStatus: TrialExtensionUiStatus;
+  canRequestTrialExtension: boolean;
+  policyBlockedReason: string | null;
+  approvedCyclesCount: number;
+  maxExtensionCycles: number;
+  pendingRequest: any | null;
+  rejectedRequest: any | null;
+  approvedRequest: any | null;
+  latestRequest: any | null;
+}
+
+const formatRequestSummary = (r: any) =>
+  r
+    ? {
+        requestId: r.requestId,
+        requestedDays: r.requestedDays,
+        approvedDays: r.approvedDays,
+        status: r.status,
+        reason: r.reason,
+        adminNotes: r.adminNotes,
+        requestedAt: r.requestedAt,
+        reviewedAt: r.reviewedAt,
+        previousExpiry: r.previousExpiry,
+        newExpiry: r.newExpiry,
+        extensionType: r.extensionType,
+      }
+    : null;
+
+/**
+ * Authoritative evaluator for the 5 Free Trial Extension states within the current trial cycle:
+ * A: NONE (eligible to request)
+ * B: PENDING (blocked; under SuperAdmin review)
+ * C: REJECTED in current cycle (blocked; cannot resubmit for same trial cycle)
+ * D: APPROVED & Active (unlocked; displays approval + new expiry)
+ * E: EXTENDED_EXPIRED (previous approved extension ended; allows new cycle only within policy limit)
+ */
+export function evaluateTrialExtensionCycleState(
+  requests: any[],
+  sub: { status?: string; trialEndsAt?: Date | string | null; currentPeriodEnd?: Date | string | null },
+  now: Date = new Date()
+): TrialExtensionCycleEvaluation {
+  const policy = getTrialExtensionPolicy();
+  const sorted = [...(requests || [])].sort(
+    (a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime()
+  );
+
+  const latestRaw = sorted[0] || null;
+  const pendingRaw = sorted.find((r) => r.status === 'PENDING') || null;
+  const approvedList = sorted.filter((r) => r.status === 'APPROVED');
+  const latestApprovedRaw = approvedList[0] || null;
+  const latestRejectedRaw = sorted.find((r) => r.status === 'REJECTED') || null;
+
+  const currentExpiryDate = sub?.trialEndsAt
+    ? new Date(sub.trialEndsAt)
+    : sub?.currentPeriodEnd
+    ? new Date(sub.currentPeriodEnd)
+    : null;
+
+  const isTrialActiveNow =
+    sub?.status === 'TRIALING' &&
+    Boolean(currentExpiryDate && currentExpiryDate.getTime() >= now.getTime());
+
+  // Determine whether the most recent rejection belongs to the current trial cycle
+  const rejectionTs = latestRejectedRaw
+    ? new Date(latestRejectedRaw.reviewedAt || latestRejectedRaw.requestedAt).getTime()
+    : 0;
+  const latestApprovalTs = latestApprovedRaw
+    ? new Date(latestApprovedRaw.reviewedAt || latestApprovedRaw.requestedAt).getTime()
+    : 0;
+
+  const isRejectedInCurrentCycle = Boolean(
+    latestRejectedRaw &&
+      latestApprovalTs <= rejectionTs &&
+      (!latestRejectedRaw.previousExpiry ||
+        !currentExpiryDate ||
+        currentExpiryDate.getTime() <= new Date(latestRejectedRaw.previousExpiry).getTime() + 60_000)
+  );
+
+  if (pendingRaw) {
+    return {
+      extensionUiStatus: 'PENDING',
+      canRequestTrialExtension: false,
+      policyBlockedReason: 'You already have a pending trial extension request under review by the Super Admin.',
+      approvedCyclesCount: approvedList.length,
+      maxExtensionCycles: policy.maxExtensionCycles,
+      pendingRequest: formatRequestSummary(pendingRaw),
+      rejectedRequest: isRejectedInCurrentCycle ? formatRequestSummary(latestRejectedRaw) : null,
+      approvedRequest: formatRequestSummary(latestApprovedRaw),
+      latestRequest: formatRequestSummary(latestRaw),
+    };
+  }
+
+  if (isRejectedInCurrentCycle && latestRejectedRaw) {
+    return {
+      extensionUiStatus: 'REJECTED',
+      canRequestTrialExtension: false,
+      policyBlockedReason:
+        'Your free trial extension request for this trial cycle was rejected by the Super Admin. Duplicate resubmission is not permitted for the same trial cycle.',
+      approvedCyclesCount: approvedList.length,
+      maxExtensionCycles: policy.maxExtensionCycles,
+      pendingRequest: null,
+      rejectedRequest: formatRequestSummary(latestRejectedRaw),
+      approvedRequest: formatRequestSummary(latestApprovedRaw),
+      latestRequest: formatRequestSummary(latestRaw),
+    };
+  }
+
+  if (isTrialActiveNow && latestApprovedRaw) {
+    return {
+      extensionUiStatus: 'APPROVED',
+      canRequestTrialExtension: false,
+      policyBlockedReason: 'Your free trial extension is already active.',
+      approvedCyclesCount: approvedList.length,
+      maxExtensionCycles: policy.maxExtensionCycles,
+      pendingRequest: null,
+      rejectedRequest: null,
+      approvedRequest: formatRequestSummary(latestApprovedRaw),
+      latestRequest: formatRequestSummary(latestRaw),
+    };
+  }
+
+  if (!isTrialActiveNow && approvedList.length > 0) {
+    const withinPolicyLimit = approvedList.length < policy.maxExtensionCycles;
+    return {
+      extensionUiStatus: 'EXTENDED_EXPIRED',
+      canRequestTrialExtension: withinPolicyLimit,
+      policyBlockedReason: withinPolicyLimit
+        ? null
+        : `Maximum free trial extension cycles (${policy.maxExtensionCycles}) reached for this account. Please activate a paid subscription plan to continue.`,
+      approvedCyclesCount: approvedList.length,
+      maxExtensionCycles: policy.maxExtensionCycles,
+      pendingRequest: null,
+      rejectedRequest: null,
+      approvedRequest: formatRequestSummary(latestApprovedRaw),
+      latestRequest: formatRequestSummary(latestRaw),
+    };
+  }
+
+  return {
+    extensionUiStatus: 'NONE',
+    canRequestTrialExtension: true,
+    policyBlockedReason: null,
+    approvedCyclesCount: approvedList.length,
+    maxExtensionCycles: policy.maxExtensionCycles,
+    pendingRequest: null,
+    rejectedRequest: null,
+    approvedRequest: formatRequestSummary(latestApprovedRaw),
+    latestRequest: formatRequestSummary(latestRaw),
+  };
+}
+
+const resolveReviewerLabel = (req: Request): string => {
+  const userObj = (req as any).user;
+  return (
+    userObj?.username ||
+    userObj?.userId ||
+    (req as any).email ||
+    (req as any).userId ||
+    'SuperAdmin'
+  );
+};
 
 /**
  * Fleet Admin: Submit a request for additional Free Trial days.
@@ -15,6 +195,14 @@ export const requestTrialExtension = async (req: Request, res: Response) => {
   try {
     const ctx = getTenantContext();
     const tenantId = ctx?.tenantId || (req as any).tenantId;
+    const callerRole = String((req as any).role || (req as any).roles || (req as any).user?.role || '').toLowerCase();
+
+    if (['user', 'manager', 'driver', 'demo', 'customer'].includes(callerRole)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only fleet operators/administrators can request a free trial extension.',
+      });
+    }
 
     if (!tenantId || tenantId === ROOT_TENANT_ID) {
       return res.status(400).json({
@@ -23,17 +211,27 @@ export const requestTrialExtension = async (req: Request, res: Response) => {
       });
     }
 
-    const { requestedDays, reason } = req.body;
-    const days = parseInt(String(requestedDays), 10);
+    const policy = getTrialExtensionPolicy();
+    const rawRequestedDays = req.body.requestedDays;
+    const isDaysOmitted =
+      rawRequestedDays === undefined ||
+      rawRequestedDays === null ||
+      String(rawRequestedDays).trim() === '';
+    const days = isDaysOmitted ? policy.defaultDays : parseInt(String(rawRequestedDays), 10);
 
-    if (!days || isNaN(days) || days <= 0 || days > 60) {
+    if (
+      isNaN(days) ||
+      !Number.isInteger(days) ||
+      days < policy.minDays ||
+      days > policy.maxDays
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide a valid number of requested trial days (between 1 and 60 days).',
+        message: `Please provide a valid number of requested trial days (between ${policy.minDays} and ${policy.maxDays} days).`,
       });
     }
 
-    const cleanReason = (reason || '').trim();
+    const cleanReason = (req.body.reason || '').trim();
     if (!cleanReason || cleanReason.length < 5) {
       return res.status(400).json({
         success: false,
@@ -64,28 +262,59 @@ export const requestTrialExtension = async (req: Request, res: Response) => {
       });
     }
 
-    // Check if there is already an active PENDING request
-    const existingPending = await TrialExtensionRequest.findOne({
-      where: {
-        tenantId,
-        status: 'PENDING',
-      },
+    // Evaluate authoritative per-cycle eligibility (Pending, Same-Cycle Rejected, Active Approved, Policy Limits)
+    const now = new Date();
+    const tenantRequests = await TrialExtensionRequest.findAll({
+      where: { tenantId },
+      order: [['requestedAt', 'DESC']],
+      limit: 20,
     });
 
-    if (existingPending) {
+    const cycleState = evaluateTrialExtensionCycleState(tenantRequests, sub, now);
+
+    if (cycleState.extensionUiStatus === 'PENDING' && cycleState.pendingRequest) {
       return res.status(400).json({
         success: false,
+        code: 'TRIAL_EXTENSION_ALREADY_PENDING',
         message: 'You already have a pending trial extension request under review by the platform administrator.',
         data: {
-          requestId: existingPending.requestId,
-          requestedDays: existingPending.requestedDays,
-          requestedAt: existingPending.requestedAt,
+          requestId: cycleState.pendingRequest.requestId,
+          requestedDays: cycleState.pendingRequest.requestedDays,
+          requestedAt: cycleState.pendingRequest.requestedAt,
           status: 'PENDING',
         },
       });
     }
 
-    const now = new Date();
+    if (cycleState.extensionUiStatus === 'REJECTED') {
+      return res.status(403).json({
+        success: false,
+        code: 'TRIAL_EXTENSION_REJECTED_SAME_CYCLE',
+        message:
+          cycleState.policyBlockedReason ||
+          'Your free trial extension request for this trial cycle was rejected by the Super Admin. Resubmission is not allowed in the same trial cycle.',
+        data: {
+          status: 'REJECTED',
+          rejectedRequest: cycleState.rejectedRequest,
+        },
+      });
+    }
+
+    if (!cycleState.canRequestTrialExtension) {
+      return res.status(403).json({
+        success: false,
+        code: 'TRIAL_EXTENSION_POLICY_BLOCKED',
+        message:
+          cycleState.policyBlockedReason ||
+          'Free trial extension is not available for your account right now.',
+        data: {
+          extensionUiStatus: cycleState.extensionUiStatus,
+          approvedCyclesCount: cycleState.approvedCyclesCount,
+          maxExtensionCycles: cycleState.maxExtensionCycles,
+        },
+      });
+    }
+
     const existingExpiry = sub.trialEndsAt
       ? new Date(sub.trialEndsAt)
       : (sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : now);
@@ -130,8 +359,11 @@ export const requestTrialExtension = async (req: Request, res: Response) => {
           `Best regards,\nCABZ SaaS Automation`,
         referenceEntity: 'TENANT',
         referenceId: tenantId,
+        idempotencyKey: `TRIAL_EXT_REQ_${newRequest.requestId}`,
         metadata: {
           tenantId,
+          requestId: newRequest.requestId,
+          idempotencyKey: `TRIAL_EXT_REQ_${newRequest.requestId}`,
           fleetName: tenant.name,
           requestedDays: String(days),
           reason: cleanReason,
@@ -145,7 +377,13 @@ export const requestTrialExtension = async (req: Request, res: Response) => {
     return res.status(201).json({
       success: true,
       message: `Your request for ${days} additional free trial days has been submitted successfully and is pending SuperAdmin review.`,
-      data: newRequest,
+      data: {
+        ...(newRequest.toJSON ? newRequest.toJSON() : newRequest),
+        tenantName: tenant.displayName || tenant.name,
+        currentPlan: sub.planTier || 'FREE_TRIAL',
+        currentExpiry: existingExpiry,
+        subscriptionStatus: sub.status,
+      },
     });
   } catch (error: any) {
     console.error('Error submitting trial extension request:', error);
@@ -166,19 +404,26 @@ export const getTenantTrialExtensionHistory = async (req: Request, res: Response
       return res.status(400).json({ success: false, message: 'Missing tenant context.' });
     }
 
-    const requests = await TrialExtensionRequest.findAll({
-      where: { tenantId },
-      order: [['requestedAt', 'DESC']],
-    });
+    const [requests, sub] = await Promise.all([
+      TrialExtensionRequest.findAll({
+        where: { tenantId },
+        order: [['requestedAt', 'DESC']],
+      }),
+      TenantSubscription.findOne({ where: { tenantId } }),
+    ]);
 
-    const pendingRequest = requests.find((r) => r.status === 'PENDING') || null;
+    const cycleState = evaluateTrialExtensionCycleState(
+      requests,
+      sub || { status: 'PAST_DUE', trialEndsAt: null, currentPeriodEnd: null }
+    );
 
     return res.status(200).json({
       success: true,
       data: {
         requests,
-        pendingRequest,
+        pendingRequest: cycleState.pendingRequest,
         totalRequests: requests.length,
+        cycleState,
       },
     });
   } catch (error: any) {
@@ -201,29 +446,60 @@ export const getSuperAdminTrialExtensionRequests = async (req: Request, res: Res
       whereClause.status = statusFilter.toUpperCase();
     }
 
+    const policy = getTrialExtensionPolicy();
     const requests = await TrialExtensionRequest.findAll({
       where: whereClause,
       include: [
         {
           model: Tenant,
-          attributes: ['tenantId', 'name', 'displayName', 'code', 'slug', 'contactEmail', 'contactPhone', 'legalName', 'status'],
+          attributes: ['tenantId', 'name', 'displayName', 'code', 'slug', 'contactEmail', 'contactPhone', 'legalName', 'status', 'planTier'],
         },
       ],
-      order: [
-        ['status', 'ASC'], // PENDING first
-        ['requestedAt', 'DESC'],
-      ],
+      order: [['requestedAt', 'DESC']],
     });
 
-    let filtered = requests;
+    const tenantIds = Array.from(new Set(requests.map((r) => r.tenantId).filter(Boolean)));
+    const subs = tenantIds.length > 0
+      ? await TenantSubscription.findAll({
+          where: { tenantId: { [Op.in]: tenantIds } },
+          attributes: ['tenantId', 'planTier', 'status', 'trialEndsAt', 'currentPeriodEnd', 'trialDurationDays'],
+        })
+      : [];
+    const subMap = new Map(subs.map((s) => [s.tenantId, s]));
+
+    const statusWeight: Record<string, number> = { PENDING: 0, APPROVED: 1, REJECTED: 2 };
+    const enriched = requests
+      .map((r: any) => {
+        const plain = r.toJSON ? r.toJSON() : { ...r };
+        const sub = subMap.get(plain.tenantId);
+        const currentTrialExpiry = sub?.trialEndsAt || sub?.currentPeriodEnd || plain.previousExpiry || null;
+        return {
+          ...plain,
+          tenantName: plain.tenant?.displayName || plain.tenant?.name || 'Fleet Operator',
+          currentPlan: sub?.planTier || plain.tenant?.planTier || 'FREE_TRIAL',
+          currentTrialExpiry,
+          subscriptionStatus: sub?.status || plain.tenant?.status || 'TRIALING',
+          policyMinDays: policy.minDays,
+          policyMaxDays: policy.maxDays,
+        };
+      })
+      .sort((a: any, b: any) => {
+        const sw = (statusWeight[a.status] ?? 9) - (statusWeight[b.status] ?? 9);
+        if (sw !== 0) return sw;
+        return new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime();
+      });
+
+    let filtered = enriched;
     if (search) {
-      filtered = requests.filter((r: any) => {
-        const fleetName = (r.tenant?.name || '').toLowerCase();
+      filtered = enriched.filter((r: any) => {
+        const fleetName = (r.tenantName || r.tenant?.name || '').toLowerCase();
+        const tId = (r.tenantId || '').toLowerCase();
         const contactEmail = (r.tenant?.contactEmail || '').toLowerCase();
         const code = (r.tenant?.code || '').toLowerCase();
         const reason = (r.reason || '').toLowerCase();
         return (
           fleetName.includes(search) ||
+          tId.includes(search) ||
           contactEmail.includes(search) ||
           code.includes(search) ||
           reason.includes(search)
@@ -231,16 +507,20 @@ export const getSuperAdminTrialExtensionRequests = async (req: Request, res: Res
       });
     }
 
-    const pendingCount = requests.filter((r) => r.status === 'PENDING').length;
-    const approvedCount = requests.filter((r) => r.status === 'APPROVED').length;
-    const rejectedCount = requests.filter((r) => r.status === 'REJECTED').length;
+    const pendingCount = enriched.filter((r) => r.status === 'PENDING').length;
+    const approvedCount = enriched.filter((r) => r.status === 'APPROVED').length;
+    const rejectedCount = enriched.filter((r) => r.status === 'REJECTED').length;
 
     return res.status(200).json({
       success: true,
+      policyMinDays: policy.minDays,
+      policyMaxDays: policy.maxDays,
       data: {
         requests: filtered,
+        policyMinDays: policy.minDays,
+        policyMaxDays: policy.maxDays,
         counts: {
-          total: requests.length,
+          total: enriched.length,
           pending: pendingCount,
           approved: approvedCount,
           rejected: rejectedCount,
@@ -273,17 +553,35 @@ export const getSuperAdminTrialManagementOverview = async (req: Request, res: Re
 
     const now = new Date();
 
-    // Query all extension requests grouped by tenant
-    const allRequests = await TrialExtensionRequest.findAll({
-      order: [['requestedAt', 'DESC']],
-    });
+    // Query all extension requests and paid invoices once (authoritative, no N+1)
+    const [allRequests, paidInvoices] = await Promise.all([
+      TrialExtensionRequest.findAll({
+        order: [['requestedAt', 'DESC']],
+      }),
+      SubscriptionInvoice.findAll({
+        where: { paymentStatus: 'PAID' },
+        attributes: ['tenantId'],
+      }),
+    ]);
+
+    const paidTenantIds = new Set(paidInvoices.map((inv: any) => inv.tenantId));
 
     const overview = tenants.map((t: any) => {
       const sub = t.subscription;
+      const hasPaidInvoice = paidTenantIds.has(t.tenantId);
       const isAwaitingActivation = sub?.status === 'TRIALING' && !sub?.trialStartDate;
-      const trialEnd = sub?.trialEndsAt ? new Date(sub.trialEndsAt) : (sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null);
-      const isTrialValid = trialEnd ? trialEnd.getTime() >= now.getTime() : false;
+      const trialEnd = sub?.trialEndsAt
+        ? new Date(sub.trialEndsAt)
+        : (sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null);
       const isTrialing = sub?.status === 'TRIALING';
+      const isTrialValid = isTrialing && Boolean(trialEnd && trialEnd.getTime() >= now.getTime());
+      const isPaidActive = sub?.status === 'ACTIVE' && (hasPaidInvoice || ['BASIC', 'PRO', 'ENTERPRISE'].includes(String(sub?.planTier || '').toUpperCase()));
+      const isTrialOrigin =
+        isTrialing ||
+        (!hasPaidInvoice &&
+          sub?.status !== 'ACTIVE' &&
+          sub?.status !== 'CANCELED' &&
+          (Boolean(sub?.trialStartDate) || Boolean(sub?.trialEndsAt) || !sub?.planTier));
 
       const originalDays = 7;
       const totalDays = Number(sub?.trialDurationDays) || 7;
@@ -296,13 +594,13 @@ export const getSuperAdminTrialManagementOverview = async (req: Request, res: Re
       const pendingRequest = tenantRequests.find((r) => r.status === 'PENDING') || null;
 
       let displayStatus = 'UNKNOWN';
-      if (sub?.status === 'ACTIVE') {
+      if (isPaidActive || sub?.status === 'ACTIVE') {
         displayStatus = 'PAID_ACTIVE';
       } else if (isAwaitingActivation) {
         displayStatus = 'PENDING_ACTIVATION';
       } else if (isTrialing && isTrialValid) {
         displayStatus = 'TRIAL_ACTIVE';
-      } else if (isTrialing && !isTrialValid) {
+      } else if (isTrialOrigin && (!trialEnd || trialEnd.getTime() < now.getTime() || sub?.status === 'PAST_DUE' || sub?.status === 'SUSPENDED')) {
         displayStatus = 'TRIAL_EXPIRED';
       } else if (sub?.status === 'PAST_DUE') {
         displayStatus = 'PAST_DUE';
@@ -372,36 +670,49 @@ export const getSuperAdminTrialManagementOverview = async (req: Request, res: Re
  * POST /api/admin/trial-extensions/:requestId/approve
  */
 export const approveTrialExtensionRequest = async (req: Request, res: Response) => {
+  const tx = await sequelize.transaction();
   try {
     const { requestId } = req.params;
     const { approvedDays: customApprovedDays, adminNotes } = req.body;
+    const policy = getTrialExtensionPolicy();
 
     const request = await TrialExtensionRequest.findByPk(requestId, {
       include: [{ model: Tenant }],
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
     });
 
     if (!request) {
+      await tx.rollback();
       return res.status(404).json({ success: false, message: 'Trial extension request not found.' });
     }
 
     if (request.status !== 'PENDING') {
+      await tx.rollback();
       return res.status(400).json({
         success: false,
         message: `This request has already been ${request.status.toLowerCase()}. Cannot process again.`,
       });
     }
 
-    const tenant = request.tenant;
+    const tenant = request.tenant || await Tenant.findByPk(request.tenantId, { transaction: tx });
     if (!tenant) {
+      await tx.rollback();
       return res.status(404).json({ success: false, message: 'Tenant not found.' });
     }
 
-    const sub = await TenantSubscription.findOne({ where: { tenantId: request.tenantId } });
+    const sub = await TenantSubscription.findOne({
+      where: { tenantId: request.tenantId },
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
+    });
     if (!sub) {
+      await tx.rollback();
       return res.status(404).json({ success: false, message: 'Subscription record not found.' });
     }
 
     if (sub.status === 'TRIALING' && !sub.trialStartDate) {
+      await tx.rollback();
       return res.status(400).json({
         success: false,
         message: 'Cannot approve trial extension for an account that is awaiting activation. The 7-day trial starts upon setting the password.',
@@ -409,11 +720,13 @@ export const approveTrialExtensionRequest = async (req: Request, res: Response) 
     }
 
     // Determine approved days (either customized or the originally requested days)
-    const days = customApprovedDays ? parseInt(String(customApprovedDays), 10) : request.requestedDays;
-    if (!days || isNaN(days) || days <= 0 || days > 365) {
+    const hasCustomDays = customApprovedDays !== undefined && customApprovedDays !== null && String(customApprovedDays).trim() !== '';
+    const days = hasCustomDays ? parseInt(String(customApprovedDays), 10) : request.requestedDays;
+    if (!days || isNaN(days) || !Number.isInteger(days) || days < policy.minDays || days > policy.maxDays) {
+      await tx.rollback();
       return res.status(400).json({
         success: false,
-        message: 'Invalid approved days (must be between 1 and 365).',
+        message: `Invalid approved days (must be between ${policy.minDays} and ${policy.maxDays} days per policy).`,
       });
     }
 
@@ -428,10 +741,10 @@ export const approveTrialExtensionRequest = async (req: Request, res: Response) 
 
     // Authoritative Rule: New effective expiry = previous effective expiry + approved extension duration
     const newExpiry = new Date(previousExpiry.getTime() + days * 24 * 60 * 60 * 1000);
+    const isExtendedExpiryValid = newExpiry.getTime() > now.getTime();
+    const reviewer = resolveReviewerLabel(req);
 
-    const reviewer = (req as any).user?.username || (req as any).user?.userId || 'SuperAdmin';
-
-    // 1. Update TrialExtensionRequest record
+    // 1. Update TrialExtensionRequest record atomically
     await request.update({
       approvedDays: days,
       status: 'APPROVED',
@@ -441,9 +754,9 @@ export const approveTrialExtensionRequest = async (req: Request, res: Response) 
       newExpiry,
       extensionType: 'REQUEST_APPROVED',
       adminNotes: adminNotes ? String(adminNotes).trim() : 'Extension request approved by SuperAdmin',
-    });
+    }, { transaction: tx });
 
-    // 2. Update TenantSubscription (Task 7: authoritative trial status updated, operational access restored immediately!)
+    // 2. Update TenantSubscription & Tenant status cleanly (reactivate only if resulting newExpiry is still valid)
     const currentHistory = Array.isArray(sub.trialExtensionHistory) ? sub.trialExtensionHistory : [];
     const newHistoryEntry = {
       requestId: request.requestId,
@@ -457,16 +770,24 @@ export const approveTrialExtensionRequest = async (req: Request, res: Response) 
       extensionType: 'REQUEST_APPROVED',
     };
     const newDuration = (Number(sub.trialDurationDays) || 7) + days;
+    const nextSubStatus = isExtendedExpiryValid ? 'TRIALING' : sub.status;
+    const nextTenantStatus = isExtendedExpiryValid ? 'TRIALING' : tenant.status;
 
     await sub.update({
       trialEndsAt: newExpiry,
       currentPeriodEnd: newExpiry,
       trialDurationDays: newDuration,
       trialExtensionHistory: [...currentHistory, newHistoryEntry],
-      status: 'TRIALING',
-    });
+      status: nextSubStatus,
+    }, { transaction: tx });
 
-    // 3. Dispatch confirmation notification to Fleet Admin (Task 11)
+    await tenant.update({
+      status: nextTenantStatus,
+    }, { transaction: tx });
+
+    await tx.commit();
+
+    // 3. Dispatch confirmation notification to Fleet Admin
     try {
       if (tenant.contactEmail && tenant.contactEmail.includes('@')) {
         const formattedNewExpiry = newExpiry.toLocaleString('en-IN', {
@@ -485,7 +806,7 @@ export const approveTrialExtensionRequest = async (req: Request, res: Response) 
             `• Fleet Name: ${tenant.name}\n` +
             `• Additional Days Granted: ${days} Days\n` +
             `• New Free Trial Expiry: ${formattedNewExpiry}\n` +
-            `• Trial Status: FREE TRIAL ACTIVE\n\n` +
+            `• Trial Status: ${isExtendedExpiryValid ? 'FREE TRIAL ACTIVE' : 'EXPIRED (EXTEND FURTHER OR UPGRADE)'}\n\n` +
             (adminNotes ? `Admin Note: ${adminNotes}\n\n` : '') +
             `Your full operational access across CABZ (bookings, dispatch, vehicles, drivers & corporate accounts) is active and ready to use.\n\n` +
             `Log in to your fleet portal anytime:\n` +
@@ -493,8 +814,11 @@ export const approveTrialExtensionRequest = async (req: Request, res: Response) 
             `Best regards,\nCABZ SaaS Platform Team`,
           referenceEntity: 'TENANT',
           referenceId: tenant.tenantId,
+          idempotencyKey: `TRIAL_EXT_APP_${request.requestId}`,
           metadata: {
             tenantId: tenant.tenantId,
+            requestId: request.requestId,
+            idempotencyKey: `TRIAL_EXT_APP_${request.requestId}`,
             fleetName: tenant.name,
             approvedDays: String(days),
             newExpiry: formattedNewExpiry,
@@ -509,15 +833,20 @@ export const approveTrialExtensionRequest = async (req: Request, res: Response) 
 
     return res.status(200).json({
       success: true,
-      message: `Successfully approved request and extended free trial by ${days} days for ${tenant.name}. Access is restored immediately.`,
+      message: isExtendedExpiryValid
+        ? `Successfully approved request and extended free trial by ${days} days for ${tenant.name}. Access is restored immediately.`
+        : `Approved +${days} days for ${tenant.name}, but calculated expiry (${newExpiry.toLocaleDateString('en-IN')}) remains in the past so trial remains locked.`,
       data: {
         request,
+        previousExpiry,
         newExpiry,
         daysAdded: days,
+        accessRestored: isExtendedExpiryValid,
         status: 'APPROVED',
       },
     });
   } catch (error: any) {
+    try { await tx.rollback(); } catch {}
     console.error('Error approving trial extension request:', error);
     return res.status(500).json({ success: false, message: 'Internal Server Error' });
   }
@@ -528,12 +857,14 @@ export const approveTrialExtensionRequest = async (req: Request, res: Response) 
  * POST /api/admin/trial-extensions/:requestId/reject
  */
 export const rejectTrialExtensionRequest = async (req: Request, res: Response) => {
+  const tx = await sequelize.transaction();
   try {
     const { requestId } = req.params;
     const { reason, adminNotes } = req.body;
 
     const rejectionReason = (reason || adminNotes || '').trim();
     if (!rejectionReason || rejectionReason.length < 5) {
+      await tx.rollback();
       return res.status(400).json({
         success: false,
         message: 'Please provide a clear reason for rejecting the extension request (minimum 5 characters).',
@@ -542,20 +873,24 @@ export const rejectTrialExtensionRequest = async (req: Request, res: Response) =
 
     const request = await TrialExtensionRequest.findByPk(requestId, {
       include: [{ model: Tenant }],
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
     });
 
     if (!request) {
+      await tx.rollback();
       return res.status(404).json({ success: false, message: 'Trial extension request not found.' });
     }
 
     if (request.status !== 'PENDING') {
+      await tx.rollback();
       return res.status(400).json({
         success: false,
         message: `This request has already been ${request.status.toLowerCase()}. Cannot process again.`,
       });
     }
 
-    const reviewer = (req as any).user?.username || (req as any).user?.userId || 'SuperAdmin';
+    const reviewer = resolveReviewerLabel(req);
     const now = new Date();
 
     await request.update({
@@ -564,11 +899,13 @@ export const rejectTrialExtensionRequest = async (req: Request, res: Response) =
       reviewedAt: now,
       extensionType: 'REJECTED',
       adminNotes: rejectionReason,
-    });
+    }, { transaction: tx });
 
-    const tenant = request.tenant;
+    await tx.commit();
 
-    // Dispatch rejection notification to Fleet Admin (Task 11)
+    const tenant = request.tenant || await Tenant.findByPk(request.tenantId);
+
+    // Dispatch rejection notification to Fleet Admin
     try {
       if (tenant?.contactEmail && tenant.contactEmail.includes('@')) {
         await sendNotification({
@@ -586,8 +923,10 @@ export const rejectTrialExtensionRequest = async (req: Request, res: Response) =
             `Best regards,\nCABZ SaaS Platform Team`,
           referenceEntity: 'TENANT',
           referenceId: tenant.tenantId,
+          idempotencyKey: `TRIAL_EXT_REJ_${request.requestId}`,
           metadata: {
             tenantId: tenant.tenantId,
+            requestId: request.requestId,
             fleetName: tenant.name,
             rejectionReason,
             actionText: 'Choose Subscription Plan',
@@ -604,6 +943,7 @@ export const rejectTrialExtensionRequest = async (req: Request, res: Response) =
       data: request,
     });
   } catch (error: any) {
+    try { await tx.rollback(); } catch {}
     console.error('Error rejecting trial extension request:', error);
     return res.status(500).json({ success: false, message: 'Internal Server Error' });
   }
@@ -654,7 +994,8 @@ export const manualExtendTrial = async (req: Request, res: Response) => {
 
     // Authoritative Rule: New effective expiry = previous effective expiry + approved extension duration
     const newExpiry = new Date(previousExpiry.getTime() + days * 24 * 60 * 60 * 1000);
-    const reviewer = (req as any).user?.username || (req as any).user?.userId || 'SuperAdmin';
+    const isExtendedExpiryValid = newExpiry.getTime() > now.getTime();
+    const reviewer = resolveReviewerLabel(req);
     const extensionReason = reason ? String(reason).trim() : (adminNotes ? String(adminNotes).trim() : 'Free trial extension granted directly by SuperAdmin');
 
     // 1. Create audit record in TrialExtensionRequest
@@ -693,8 +1034,12 @@ export const manualExtendTrial = async (req: Request, res: Response) => {
       currentPeriodEnd: newExpiry,
       trialDurationDays: newDuration,
       trialExtensionHistory: [...currentHistory, newHistoryEntry],
-      status: 'TRIALING',
+      status: isExtendedExpiryValid ? 'TRIALING' : sub.status,
     });
+
+    if (isExtendedExpiryValid) {
+      await tenant.update({ status: 'TRIALING' });
+    }
 
     // 3. Dispatch email notification to Fleet Admin
     try {
@@ -720,6 +1065,7 @@ export const manualExtendTrial = async (req: Request, res: Response) => {
             `Best regards,\nCABZ SaaS Platform Team`,
           referenceEntity: 'TENANT',
           referenceId: tenant.tenantId,
+          idempotencyKey: `TRIAL_EXT_MAN_${auditRecord.requestId}`,
           metadata: {
             tenantId: tenant.tenantId,
             fleetName: tenant.name,

@@ -17,6 +17,7 @@ import { generatePlanSummaryPDF } from './planSummaryPdfService';
 import { calculateSubscriptionPeriodEnd } from './subscriptionBillingService';
 import { sendNotification, getSuperAdminEmail, getSuperAdminPhone, diagnoseSmtpConfig } from './notificationService';
 import { generateUniqueFleetSlug, getFleetLoginUrl } from './slugService';
+import { checkFleetEmailConflict, handleDatabaseError } from '../utils/validationUtils';
 import sequelize from '../config/dbConfig';
 import config from '../config/config';
 
@@ -220,21 +221,13 @@ export const submitFleetRegistration = async (req: Request, res: Response) => {
 
     // DUPLICATE CHECKS AGAINST LIVE DATABASE
 
-    // 1. Duplicate Email Check
-    const existingEmailPending = await TenantRegistrationRequest.findOne({
-      where: {
-        contactEmail: cleanEmail,
-        status: 'PENDING',
-      },
-    });
-    const existingEmailTenant = await Tenant.findOne({ where: { contactEmail: cleanEmail } });
-    const existingEmailEmp = await Employee.findOne({ where: { email: cleanEmail } });
-    const existingEmailUser = await User.findOne({ where: { email: cleanEmail } });
-    if (existingEmailPending || existingEmailTenant || existingEmailEmp || existingEmailUser) {
+    // 1. Duplicate Email Check (normalized across tenants, registration requests, employee, user)
+    const emailConflict = await checkFleetEmailConflict(cleanEmail);
+    if (emailConflict.conflict) {
       return res.status(409).json({
         success: false,
-        message: 'This email address is already registered.',
-        errors: { contactEmail: 'This email address is already registered.' },
+        message: emailConflict.message || 'This email address is already registered.',
+        errors: { contactEmail: emailConflict.message || 'This email address is already registered.' },
       });
     }
 

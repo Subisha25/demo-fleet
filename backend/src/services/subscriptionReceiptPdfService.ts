@@ -226,16 +226,18 @@ export async function buildSubscriptionReceiptData(
     'Dedicated Fleet Operations Dashboard',
   ];
 
-  // Financial Breakdown from invoice and metadata
+  // Financial Breakdown from invoice and metadata (respect explicit 0 taxRate / taxAmount on SaaS invoices)
   const baseAmount = Number(invoice.baseAmount) || 0;
   const meta = invoice.metadata || {};
   const discountAmount = Number(meta.discountAmount) || 0;
-  const taxableAmount = Number(meta.taxableAmount) || baseAmount;
-  const taxRate = Number(invoice.taxRate) || 18.0;
-  const taxAmount = Number(invoice.taxAmount) || Math.round(taxableAmount * 0.18 * 100) / 100;
-  const cgstAmount = Number(meta.cgst) || Math.round(taxAmount / 2 * 100) / 100;
-  const sgstAmount = Number(meta.sgst) || Math.round(taxAmount / 2 * 100) / 100;
-  const totalAmount = Number(invoice.totalAmount) || Math.round((baseAmount + taxAmount) * 100) / 100;
+  const taxableAmount = meta.taxableAmount !== undefined && meta.taxableAmount !== null ? Number(meta.taxableAmount) : baseAmount;
+  const taxRate = invoice.taxRate !== undefined && invoice.taxRate !== null ? Number(invoice.taxRate) : 0;
+  const taxAmount = invoice.taxAmount !== undefined && invoice.taxAmount !== null ? Number(invoice.taxAmount) : 0;
+  const cgstAmount = meta.cgst !== undefined && meta.cgst !== null ? Number(meta.cgst) : Math.round((taxAmount / 2) * 100) / 100;
+  const sgstAmount = meta.sgst !== undefined && meta.sgst !== null ? Number(meta.sgst) : Math.round((taxAmount / 2) * 100) / 100;
+  const totalAmount = invoice.totalAmount !== undefined && invoice.totalAmount !== null
+    ? Number(invoice.totalAmount)
+    : Math.round((baseAmount + taxAmount) * 100) / 100;
 
   // Payment details
   const receiptNumber = `REC-${invoice.invoiceNumber}`;
@@ -707,6 +709,7 @@ export function buildSubscriptionReceiptHtml(data: SubscriptionReceiptData): str
           <td style="text-align: right; color: #16A34A; font-weight: 600;">- ${formatCurrencyINR(data.discountAmount)}</td>
         </tr>
         ` : ''}
+        ${data.taxAmount > 0 ? `
         <tr>
           <td><strong>Taxable Base Amount</strong></td>
           <td style="text-align: right; font-weight: 600;">${formatCurrencyINR(data.taxableAmount)}</td>
@@ -715,8 +718,9 @@ export function buildSubscriptionReceiptHtml(data: SubscriptionReceiptData): str
           <td>Applicable Goods and Services Tax (GST @ ${data.taxRate}% — CGST 9% + SGST 9%)</td>
           <td style="text-align: right; font-weight: 600;">${formatCurrencyINR(data.taxAmount)}</td>
         </tr>
+        ` : ''}
         <tr class="total-row">
-          <td>TOTAL AMOUNT PAID (INCL. ALL TAXES)</td>
+          <td>${data.taxAmount > 0 ? 'TOTAL AMOUNT PAID (INCL. ALL TAXES)' : 'TOTAL AMOUNT PAID'}</td>
           <td style="text-align: right;">${formatCurrencyINR(data.totalAmount)}</td>
         </tr>
       </tbody>

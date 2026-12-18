@@ -7,6 +7,7 @@ import {normalizeManagerEmails } from '../utils/email';
 import { ORDER } from '../utils/costants';
 import { assertTenantOwnership, isTenantError } from '../utils/tenantGuard';
 import { getTenantContext, ROOT_TENANT_ID } from '../context/tenantContext';
+import { buildTaxTenantCondition } from '../utils/taxScope';
 import { generateUniqueCompanySlug } from '../utils/slugUtils';
 import {
   validateMobileRecipient as validateMobile,
@@ -220,6 +221,7 @@ export const getCompanyTaxes = async (req: Request, res: Response) => {
       where: { companyId, isDeleted: false },
       attributes: [
         "companyId",
+        "tenantId",
         "companyName",
         "companyPhno",
         "domainName",
@@ -242,15 +244,16 @@ export const getCompanyTaxes = async (req: Request, res: Response) => {
         message: "Company not found",
       });
     }
-    assertTenantOwnership(company);
+    assertTenantOwnership(company, 'Company');
 
-    // ✅ tax only when allowTax is truthy
+    // ✅ tax only when allowTax is truthy, strictly isolated to company's fleet
     let taxes: any[] = [];
     const allowTax = isTruthy((company as any).allowTax);
 
     if (allowTax) {
+      const taxTenantId = (company as any).tenantId || getTenantContext()?.tenantId || ROOT_TENANT_ID;
       taxes = await Tax.findAll({
-        where: { isActive: true },
+        where: { isActive: true, ...buildTaxTenantCondition(taxTenantId) },
         attributes: ["taxId", "taxName", "taxPercent"],
         order: [["taxName", "ASC"]],
       });

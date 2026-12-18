@@ -46,6 +46,7 @@ export interface DataTableProps<T> {
   emptyMessage?: string;
   editableColumns?: (keyof T)[];
   uniqueRowKey?: keyof T;
+  compact?: boolean;
 }
 
 export const DataTable = <T extends object>({
@@ -69,6 +70,7 @@ export const DataTable = <T extends object>({
   emptyMessage = "No entries found.",
   editableColumns = [],
   uniqueRowKey = 'id' as keyof T,
+  compact = false,
 }: DataTableProps<T>) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [busyRowKey, setBusyRowKey] = useState<string | null>(null);
@@ -137,15 +139,15 @@ export const DataTable = <T extends object>({
     <div className="overflow-x-auto rounded-xl border border-slate-200/90 shadow-sm bg-white">
       <table className="w-full table-auto text-sm text-left text-slate-700">
         {/* Table Header */}
-        <thead className="bg-slate-50 text-slate-600 text-xs font-semibold uppercase tracking-wider border-b border-slate-200">
+        <thead className={`bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200 ${compact ? 'text-[10px]' : 'text-xs'}`}>
           <tr>
             {columns.map((col, i) => (
-              <th key={i} className="px-4 py-3.5 whitespace-nowrap">
+              <th key={i} className={`${compact ? 'px-2 py-2 leading-tight' : 'px-4 py-3.5 whitespace-nowrap'}`}>
                 {col.header}
               </th>
             ))}
             {hasActions && (
-              <th className="px-5 py-3.5 text-right font-semibold whitespace-nowrap">
+              <th className={`${compact ? 'px-2 py-2 leading-tight' : 'px-5 py-3.5 whitespace-nowrap'} text-right font-semibold`}>
                 Actions
               </th>
             )}
@@ -173,7 +175,14 @@ export const DataTable = <T extends object>({
                   className="hover:bg-slate-50/75 transition-colors duration-150"
                 >
                   {columns.map((col, colIndex) => (
-                    <td key={colIndex} className="px-4 py-3.5 text-slate-700 text-sm align-middle">
+                    <td
+                      key={colIndex}
+                      className={`${
+                        compact
+                          ? 'px-2.5 py-2 text-slate-700 text-xs align-top'
+                          : 'px-4 py-3.5 text-slate-700 text-sm align-middle'
+                      }`}
+                    >
                       {col.render
                         ? col.render(row)
                         : row[col.accessor] !== undefined &&

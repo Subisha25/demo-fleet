@@ -218,30 +218,30 @@ const TenantList: React.FC = () => {
         const logo = tenant.brandingTokens?.logoUrl;
         const color = tenant.brandingTokens?.primaryColor || '#1A365D';
         return (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 max-w-[145px]">
             {logo ? (
               <img
                 src={logo}
                 alt={tenant.name}
-                className="w-10 h-10 rounded-lg object-contain border border-slate-200 bg-slate-50 p-0.5"
+                className="w-7 h-7 rounded-md object-contain border border-slate-200 bg-slate-50 p-0.5 shrink-0"
               />
             ) : (
               <div
-                className="w-10 h-10 rounded-lg flex items-center justify-center font-black text-white text-sm shadow-sm"
+                className="w-7 h-7 rounded-md flex items-center justify-center font-black text-white text-[10px] shadow-xs shrink-0"
                 style={{ backgroundColor: color }}
               >
                 {tenant.code?.substring(0, 3)}
               </div>
             )}
-            <div>
-              <div className="font-bold text-slate-900 flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="font-bold text-slate-900 text-[11px] leading-tight truncate">
                 <span>{tenant.name}</span>
               </div>
-              <div className="text-[11px] text-slate-500 font-mono flex items-center gap-2 mt-0.5">
-                <span className="bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded border border-slate-200">
+              <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1 mt-0.5 flex-wrap">
+                <span className="bg-slate-100 text-slate-700 px-1 rounded border border-slate-200">
                   {tenant.code}
                 </span>
-                {tenant.subdomain && <span>{tenant.subdomain}.fleetflow.com</span>}
+                {tenant.subdomain && <span className="truncate max-w-[65px]">{tenant.subdomain}</span>}
               </div>
             </div>
           </div>
@@ -249,119 +249,96 @@ const TenantList: React.FC = () => {
       },
     },
     {
-      header: 'Administrator Contact',
+      header: 'Admin Contact',
       accessor: 'contactEmail',
       render: (tenant: EnrichedTenant) => (
-        <div className="text-xs">
-          <div className="font-semibold text-slate-800">{tenant.contactEmail || 'N/A'}</div>
-          <div className="text-slate-500 text-[11px] mt-0.5">{tenant.contactPhone || 'No Phone'}</div>
+        <div className="text-[11px] max-w-[130px]">
+          <div className="font-semibold text-slate-800 truncate" title={tenant.contactEmail || 'N/A'}>
+            {tenant.contactEmail || 'N/A'}
+          </div>
+          <div className="text-slate-500 text-[10px] mt-0.5">{tenant.contactPhone || 'No Phone'}</div>
         </div>
       ),
     },
     {
-      header: 'Plan & Billing',
-      accessor: 'planTier',
+      header: 'Plan & Status',
+      accessor: 'status',
       render: (tenant: EnrichedTenant) => (
         <div className="space-y-1">
-          {tenant.status === 'TRIALING' ? (
-            <span className="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-300">
-              FREE TRIAL
-            </span>
-          ) : (
+          <div className="flex flex-wrap items-center gap-1">
             <span
-              className={`inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                tenant.planTier === 'ENTERPRISE'
-                  ? 'bg-purple-100 text-purple-800 border border-purple-300'
-                  : tenant.planTier === 'PRO'
-                  ? 'bg-teal-100 text-teal-800 border border-teal-300'
-                  : 'bg-slate-100 text-slate-800 border border-slate-300'
+              className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
+                tenant.status === 'ACTIVE'
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                  : tenant.status === 'TRIALING'
+                  ? 'bg-sky-100 text-sky-800 border border-sky-300'
+                  : 'bg-rose-100 text-rose-800 border border-rose-300'
               }`}
             >
-              {tenant.planTier || 'NO PLAN'}
+              {tenant.status}
             </span>
-          )}
-          <div className="text-[11px] text-slate-500">
+            {tenant.status === 'TRIALING' ? (
+              <span className="inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-300">
+                TRIAL
+              </span>
+            ) : (
+              <span
+                className={`inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full ${
+                  tenant.planTier === 'ENTERPRISE'
+                    ? 'bg-purple-100 text-purple-800 border border-purple-300'
+                    : tenant.planTier === 'PRO'
+                    ? 'bg-teal-100 text-teal-800 border border-teal-300'
+                    : 'bg-slate-100 text-slate-800 border border-slate-300'
+                }`}
+              >
+                {tenant.planTier || 'NO PLAN'}
+              </span>
+            )}
+          </div>
+          <div className="text-[10px] text-slate-500">
             {tenant.status === 'TRIALING' ? (
               <span className="text-emerald-700 font-semibold">₹0 Upfront</span>
             ) : (
-              <>Cycle: <strong className="text-slate-700">{(tenant.subscription as any)?.billingCycle || 'MONTHLY'}</strong></>
+              <span>{(tenant.subscription as any)?.billingCycle || 'MONTHLY'}</span>
             )}
           </div>
         </div>
       ),
     },
     {
-      header: 'Status',
-      accessor: 'status',
-      render: (tenant: EnrichedTenant) => (
-        <span
-          className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
-            tenant.status === 'ACTIVE'
-              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-              : tenant.status === 'TRIALING'
-              ? 'bg-sky-100 text-sky-800 border border-sky-300'
-              : 'bg-rose-100 text-rose-800 border border-rose-300'
-          }`}
-        >
-          {tenant.status}
-        </span>
-      ),
-    },
-    {
-      header: 'Demo Call Date',
+      header: 'Demo Call',
       accessor: 'demoCallDate',
       render: (tenant: EnrichedTenant) => {
         const date = tenant.demoCallDate || tenant.demoCall?.demoCallDate;
-        return (
-          <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5 whitespace-nowrap">
-            <FontAwesomeIcon icon={faCalendarAlt} className="text-slate-400 text-[11px]" />
-            <span>{date || 'Not Scheduled'}</span>
-          </div>
-        );
-      },
-    },
-    {
-      header: 'Demo Call Time',
-      accessor: 'demoCallTime',
-      render: (tenant: EnrichedTenant) => {
         const time = tenant.demoCallTime || tenant.demoCall?.demoCallTime;
+        const status = tenant.demoCallStatus || tenant.demoCall?.demoCallStatus || 'NOT SCHEDULED';
         return (
-          <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5 whitespace-nowrap">
-            <FontAwesomeIcon icon={faClock} className="text-slate-400 text-[11px]" />
-            <span>{time || '—'}</span>
+          <div className="text-[10px] space-y-0.5 max-w-[115px]">
+            <div className="font-semibold text-slate-800 flex items-center gap-1">
+              <FontAwesomeIcon icon={faCalendarAlt} className="text-slate-400 text-[9px] shrink-0" />
+              <span className="truncate">{date || 'Not Scheduled'}</span>
+            </div>
+            {time && <div className="text-slate-500">{time}</div>}
+            {status === 'ACTIVE' ? (
+              <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                ACTIVE
+              </span>
+            ) : status === 'INACTIVE' ? (
+              <span className="inline-flex items-center text-[9px] font-bold uppercase px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-700 border border-gray-300">
+                INACTIVE
+              </span>
+            ) : (
+              <span className="inline-flex items-center text-[9px] font-semibold uppercase px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                NONE
+              </span>
+            )}
           </div>
         );
       },
     },
     {
-      header: 'Demo Call Status',
-      accessor: 'demoCallStatus',
-      render: (tenant: EnrichedTenant) => {
-        const status = tenant.demoCallStatus || tenant.demoCall?.demoCallStatus || 'NOT SCHEDULED';
-        if (status === 'ACTIVE') {
-          return (
-            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 tracking-wider shadow-sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-              ACTIVE
-            </span>
-          );
-        }
-        if (status === 'INACTIVE') {
-          return (
-            <span className="inline-flex items-center text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-300 tracking-wider">
-              INACTIVE
-            </span>
-          );
-        }
-        return (
-          <span className="inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 tracking-wider">
-            NOT SCHEDULED
-          </span>
-        );
-      },
-    },
-    {
-      header: 'Resource Usage (Used / Quota)',
+      header: 'Usage',
       accessor: 'subscription',
       render: (tenant: EnrichedTenant) => {
         const usage = tenant.usage || { vehicles: 0, drivers: 0, companies: 0 };
@@ -371,43 +348,35 @@ const TenantList: React.FC = () => {
         const cMax = (sub?.companyQuota != null && sub.companyQuota >= 999999) ? '∞' : (sub?.companyQuota ?? 3);
 
         return (
-          <div className="text-xs space-y-0.5">
-            <div className="text-slate-700">
-              Vehicles: <strong className="text-slate-900">{usage.vehicles}</strong> / {vMax}
-            </div>
-            <div className="text-slate-700">
-              Drivers: <strong className="text-slate-900">{usage.drivers}</strong> / {dMax}
-            </div>
-            <div className="text-slate-700">
-              Companies: <strong className="text-slate-900">{usage.companies}</strong> / {cMax}
-            </div>
+          <div className="text-[10px] space-y-0.5 whitespace-nowrap">
+            <div className="text-slate-700">V: <strong className="text-slate-900">{usage.vehicles}</strong>/{vMax}</div>
+            <div className="text-slate-700">D: <strong className="text-slate-900">{usage.drivers}</strong>/{dMax}</div>
+            <div className="text-slate-700">Co: <strong className="text-slate-900">{usage.companies}</strong>/{cMax}</div>
           </div>
         );
       },
     },
     {
-      header: 'Free Trial & Subscription',
+      header: 'Trial & Payment',
       accessor: 'subscription',
       render: (tenant: EnrichedTenant) => {
-        const start = tenant.trialStartDate || (tenant.subscription as any)?.trialStartDate || tenant.createdAt;
         const expiry = tenant.trialEndsAt || (tenant.subscription as any)?.trialEndsAt || (tenant.subscription as any)?.currentPeriodEnd;
         const remaining = tenant.remainingTrialDays ?? (expiry ? Math.max(0, Math.ceil((new Date(expiry).getTime() - Date.now()) / (24 * 60 * 60 * 1000))) : 0);
         const originalDays = tenant.originalTrialDays || 7;
         const extendedDays = tenant.extendedTrialDays ?? Math.max(0, (tenant.totalTrialDays || tenant.trialDurationDays || 7) - 7);
         const total = tenant.totalTrialDays || tenant.trialDurationDays || (originalDays + extendedDays);
         const status = tenant.trialStatus || (tenant.status === 'TRIALING' ? (remaining > 0 ? 'TRIAL_ACTIVE' : 'TRIAL_EXPIRED') : tenant.status);
-        const planDisplay = tenant.actualPlanDisplay || (tenant.status === 'TRIALING' ? 'FREE TRIAL' : tenant.planTier);
-        const paymentDisplay = tenant.paymentStatusDisplay || (tenant.status === 'TRIALING' ? 'Unpaid (Trial)' : 'Active Verified');
+        const lp = tenant.lastPayment;
 
         return (
-          <div className="text-xs space-y-1.5 min-w-[200px]">
-            <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="text-[10px] space-y-1 max-w-[155px]">
+            <div className="flex items-center gap-1 flex-wrap">
               <span
-                className={`inline-block text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                className={`inline-block text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full ${
                   status === 'TRIAL_ACTIVE' || status === 'TRIALING'
                     ? 'bg-blue-100 text-blue-800 border border-blue-200'
                     : status === 'TRIAL_EXPIRED'
-                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                    ? 'bg-rose-100 text-rose-800 border border-rose-200'
                     : status === 'ACTIVE' || status === 'ACTIVE_PAID'
                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                     : 'bg-rose-100 text-rose-800 border border-rose-200'
@@ -419,45 +388,12 @@ const TenantList: React.FC = () => {
                   ? 'TRIAL EXPIRED'
                   : status}
               </span>
-              <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                {planDisplay}
-              </span>
             </div>
 
-            {/* Trial Duration Breakdown: Separate 7 Days vs Extended Days */}
-            <div className="bg-slate-50 p-2 rounded-lg border border-slate-200 text-[11px] space-y-0.5">
-              <div className="flex justify-between text-slate-600">
-                <span>Original Free Trial:</span>
-                <strong className="text-indigo-700">7 Days</strong>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Extra Extended:</span>
-                <strong className="text-purple-700">+{extendedDays} Days</strong>
-              </div>
-              <div className="flex justify-between text-slate-900 border-t border-slate-200 pt-0.5 font-bold">
-                <span>Total Duration:</span>
-                <span>{total} Days ({remaining}d left)</span>
-              </div>
+            <div className="text-slate-600 leading-snug">
+              <div>{total}d ({extendedDays > 0 ? `+${extendedDays}d` : `${remaining}d left`}) &bull; Exp: <strong className="text-slate-800">{formatDate(expiry)}</strong></div>
+              <div>Last Pay: <strong className="text-slate-900">{lp ? formatCurrency(lp.amount) : 'None'}</strong></div>
             </div>
-
-            <div className="text-[11px] text-slate-500 space-y-0.5">
-              <div>Start: <span className="text-slate-800 font-medium">{formatDate(start)}</span></div>
-              <div>Expiry: <span className="text-slate-800 font-medium">{formatDate(expiry)}</span></div>
-              <div>Payment: <span className="text-slate-700 font-medium">{paymentDisplay}</span></div>
-            </div>
-          </div>
-        );
-      },
-    },
-    {
-      header: 'Last Payment',
-      accessor: 'lastPayment',
-      render: (tenant: EnrichedTenant) => {
-        const lp = tenant.lastPayment;
-        return (
-          <div className="text-xs space-y-0.5">
-            <div className="font-bold text-slate-900">{lp ? formatCurrency(lp.amount) : 'None Recorded'}</div>
-            <div className="text-[11px] text-slate-500">{lp ? formatDate(lp.date) : 'Pending Callback'}</div>
           </div>
         );
       },
@@ -466,43 +402,39 @@ const TenantList: React.FC = () => {
       header: 'Actions',
       accessor: 'tenantId',
       render: (tenant: EnrichedTenant) => (
-        <div className="flex items-center space-x-1.5">
-          {/* Primary View / Inspect Action */}
+        <div className="flex flex-wrap items-center gap-1 max-w-[130px]">
           <button
             onClick={() => navigate(`/tenants/overview/${tenant.tenantId}`)}
-            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-teal-600 hover:bg-teal-700 text-white transition shadow-sm flex items-center gap-1"
+            className="px-2 py-1 text-[10px] font-bold rounded bg-teal-600 hover:bg-teal-700 text-white transition shadow-xs flex items-center gap-1"
             title="Open Dedicated Read-Only Fleet Overview Dashboard"
           >
             <FontAwesomeIcon icon={faEye} />
             View
           </button>
 
-          {/* Billing & Payment History */}
           <button
             onClick={() => navigate(`/tenants/billing-history/${tenant.tenantId}`)}
-            className="px-2 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
+            className="px-1.5 py-1 text-[10px] font-semibold rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
             title="View Subscription & Payment History"
           >
             <FontAwesomeIcon icon={faReceipt} />
           </button>
 
-          {/* Quotas & Plan Modal */}
           <button
             onClick={() => openEditModal(tenant)}
-            className="px-2 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
+            className="px-1.5 py-1 text-[10px] font-semibold rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
             title="Adjust Quotas & Plan Tier"
           >
             <FontAwesomeIcon icon={faSlidersH} />
           </button>
 
-          {/* Extend Free Trial Action */}
           <button
             onClick={() => {
               setSelectedTenantForTrial(tenant);
               setExtensionDays(3);
               setExtensionReason('');
             }}
-            className="px-2 py-1 text-xs font-semibold rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition flex items-center gap-1 shadow-sm"
+            className="px-2 py-1 text-[10px] font-semibold rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition flex items-center gap-1"
             title="Extend Free Trial (+Days)"
           >
             <FontAwesomeIcon icon={faClock} />
@@ -516,34 +448,34 @@ const TenantList: React.FC = () => {
   return (
     <PageLayout breadcrumbName="Fleet Operator Tenants">
       <AlertContainer />
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="mb-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 border-b border-slate-200 pb-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Fleet Operator Tenants (SaaS)</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Fleet Operator Tenants (SaaS)</h1>
+          <p className="text-[11px] text-slate-500 mt-0.5">
             Inspect authoritative customer fleet telemetry, subscription lifecycle, quotas, and payment history.
           </p>
         </div>
-        <div className="flex items-center space-x-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <CommonButton
             text="+ Provision Fleet Tenant"
             onClick={() => navigate('/tenants/add')}
-            className="bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 text-white font-semibold text-xs px-3.5 py-2 rounded-lg shadow-sm"
+            className="bg-gradient-to-r from-indigo-600 to-purple-700 hover:from-indigo-700 hover:to-purple-800 text-white font-semibold text-xs px-3 py-1.5 rounded-lg shadow-xs"
           />
           <CommonButton
             text="SaaS Plans"
             onClick={() => navigate('/tenants/plans')}
-            className="border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold text-xs px-3.5 py-2 rounded-lg shadow-sm"
+            className="border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold text-xs px-3 py-1.5 rounded-lg shadow-xs"
           />
           <CommonButton
             text="Corporate Policies"
             onClick={() => navigate('/tenants/policies')}
-            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs px-3.5 py-2 rounded-lg shadow-sm"
+            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs px-3 py-1.5 rounded-lg shadow-xs"
           />
         </div>
       </div>
 
       {/* Search and Filters Bar */}
-      <div className="mb-4 bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="mb-3 bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div className="flex-1">
           <SearchBar
             value={search}
@@ -552,13 +484,13 @@ const TenantList: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
             <span className="font-semibold">Status:</span>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="border border-slate-300 rounded-lg p-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-600 focus:border-purple-600"
+              className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-600 focus:border-purple-600"
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">ACTIVE</option>
@@ -573,7 +505,7 @@ const TenantList: React.FC = () => {
             <select
               value={planFilter}
               onChange={(e) => setPlanFilter(e.target.value)}
-              className="border border-slate-300 rounded-lg p-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-600 focus:border-purple-600"
+              className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-600 focus:border-purple-600"
             >
               <option value="ALL">All Plans</option>
               <option value="BASIC">BASIC</option>
@@ -588,6 +520,7 @@ const TenantList: React.FC = () => {
         columns={columns}
         data={filteredTenants}
         loading={loading}
+        compact={true}
         emptyMessage="No customer fleet operators match the selected criteria."
       />
 

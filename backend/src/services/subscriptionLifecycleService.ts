@@ -37,6 +37,11 @@ export async function runSubscriptionLifecycleEvaluation() {
     // Skip Root platform tenant (Grace Cabs primary fleet never expires)
     if (sub.tenantId === ROOT_TENANT_ID) continue;
 
+    // Free trial accounts without a paid plan tier expire directly under trial guard rather than paid renewal billing dunning
+    if (sub.status === 'TRIALING' && (!sub.planTier || (sub.planTier as string) === 'FREE_TRIAL')) {
+      continue;
+    }
+
     if (!sub.currentPeriodEnd) continue;
 
     const end = new Date(sub.currentPeriodEnd);
