@@ -1,0 +1,90 @@
+[
+  {
+    "taxId": "1d062a6e-0b6f-4696-a05b-f45421145cc2",
+    "taxName": "GST 5% 412305",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "dccef07a-de3d-4dc0-a30d-e7731c22cb4b",
+    "createdAt": "2026-11-27T11:20:12.000Z"
+  },
+  {
+    "taxId": "4564131e-9cec-4f22-bb7d-8bf14de07083",
+    "taxName": "GST 5% 813015",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "27c4a0f9-480f-43b0-9843-e6ac19ad79b4",
+    "createdAt": "2026-11-28T07:10:13.000Z"
+  },
+  {
+    "taxId": "4943b468-5544-46ff-85f6-8344a749723e",
+    "taxName": "GST 5% 296296",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "64bcbd27-9d1e-4af5-b7b1-202c7d007e11",
+    "createdAt": "2026-11-27T11:18:16.000Z"
+  },
+  {
+    "taxId": "55d6bd0d-0085-46c6-b9db-014c09e0e9a0",
+    "taxName": "GST 5% 085673",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "3d86c58d-e22c-43b6-87c0-6eb62a13132b",
+    "createdAt": "2026-11-28T06:08:06.000Z"
+  },
+  {
+    "taxId": "6a034a04-5f11-4397-92e8-8abd07428e5d",
+    "taxName": "GST 5% 673909",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "ec8cf611-5471-41b5-9ca0-2f0396bec6de",
+    "createdAt": "2026-11-27T11:24:34.000Z"
+  },
+  {
+    "taxId": "8a448994-4d2f-4ded-915f-fc4e1c776bd4",
+    "taxName": "GST 5% 528505",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "474d392f-6b23-4a64-96cd-ee29ab235ba7",
+    "createdAt": "2026-11-27T11:22:09.000Z"
+  },
+  {
+    "taxId": "98de6ca2-faee-4e90-8620-8481da4fb0e9",
+    "taxName": "GST 5% 195662",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "61fb510d-8cdf-4297-b1b0-7312820e0c4f",
+    "createdAt": "2026-11-27T11:16:36.000Z"
+  },
+  {
+    "taxId": "9ffdd97d-0c5d-4cb6-8b1d-4e3690ddf799",
+    "taxName": "GST 5% 604622",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "95d026c0-c40a-42b7-9fb2-3190d39ba865",
+    "createdAt": "2026-11-28T05:10:05.000Z"
+  },
+  {
+    "taxId": "c2d2b8aa-7892-48be-ade9-6ec2f4cc8e1f",
+    "taxName": "GST 5% 729958",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "af9bcc6a-ff4c-4c7b-a597-993fbcf8c132",
+    "createdAt": "2026-11-27T11:25:30.000Z"
+  },
+  {
+    "taxId": "cfa340f6-4d63-4163-b571-50eb0309e87e",
+    "taxName": "GST 5% 101731",
+    "taxPercent": 5,
+    "isActive": 1,
+    "tenantId": "7cf5529c-e7e5-4d88-b677-8af360d9fed4",
+    "createdAt": "2026-11-27T11:15:02.000Z"
+  },
+  {
+    "taxId": "d4165e7b-86f8-40e3-9246-7450a47a8cc9",
+    "taxName": "IGST",
+    "taxPercent": 2.5,
+    "isActive": 1,
+    "tenantId": "e07b2512-6cda-4d2b-851e-b72c59868a05",
+    "createdAt": "2026-12-02T05:01:33.000Z"
+  }
+]
